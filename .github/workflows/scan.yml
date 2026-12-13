@@ -1,0 +1,11 @@
+name: Scan published package
+on:
+  workflow_dispatch:
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+      - run: npx -y @n8n/scan-community-package n8n-nodes-realdata
