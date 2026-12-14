@@ -12,7 +12,7 @@ const KEY = process.env.RD_KEY || '';
 const EMAIL = process.env.OWNER_EMAIL;
 const PASSWORD = process.env.OWNER_PASSWORD;
 const MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:3b';
-const PAUSE = Number(process.env.PAUSE_SCALE || '0.5');
+const PAUSE = Number(process.env.PAUSE_SCALE || '0.45');
 const FINAL = process.env.MODE === 'final';
 const W = 1280;
 const H = 720;
@@ -38,7 +38,7 @@ const overlayScript = () => {
 		const cap = document.createElement('div');
 		cap.id = '__demo_caption';
 		cap.style.cssText =
-			'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);max-width:80%;padding:7px 16px;' +
+			'position:fixed;left:50%;top:6px;transform:translateX(-50%);max-width:70%;padding:6px 16px;' +
 			'border-radius:8px;background:rgba(20,20,30,.86);color:#fff;font:600 15px/1.35 system-ui,sans-serif;' +
 			'z-index:2147483646;pointer-events:none;text-align:center;display:none';
 		document.documentElement.appendChild(cap);
@@ -516,7 +516,7 @@ async function main() {
 			const y = cred.y + cred.height / 2;
 			const what = await page.evaluate(([px, py]) => {
 				const out = [];
-				for (let dx = -20; dx <= 30; dx += 2) {
+				for (let dx = 30; dx >= -20; dx -= 2) {
 					const el = document.elementFromPoint(px + dx, py);
 					if (el && (el.tagName === 'svg' || el.closest('button,[role=button],[class*="edit"],[data-test-id*="edit"]'))) {
 						const r = el.getBoundingClientRect();
