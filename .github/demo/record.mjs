@@ -334,31 +334,35 @@ async function main() {
 	// Sign in once, outside the recording, and carry the session into the recorded context.
 	const pre = await browser.newContext({ baseURL: BASE, viewport: { width: W, height: H } });
 	const prePage = await pre.newPage();
-	await prePage.goto('/');
-	await prePage.waitForTimeout(4000);
-	if (await prePage.getByText('Set up owner account').isVisible().catch(() => false)) {
-		log('owner setup form shown; filling it (outside the recording)');
-		await prePage.getByLabel('Email').fill(EMAIL);
-		await prePage.getByLabel('First Name').fill('Demo');
-		await prePage.getByLabel('Last Name').fill('Owner');
-		await prePage.getByLabel('Password').fill(PASSWORD);
-		await prePage.getByRole('button', { name: 'Next' }).click();
-		await prePage.waitForTimeout(5000);
-		await prePage.screenshot({ path: path.join(OUT, 'shots', '00-after-owner.png') });
-		log(`after owner setup url: ${prePage.url()}`);
-	}
-	if (/signin/.test(prePage.url())) {
-		const login = await pre.request.post('/rest/login', {
-			data: { emailOrLdapLoginId: EMAIL, password: PASSWORD },
-		});
-		log(`api login: ${login.status()}`);
-		if (!login.ok()) {
+	let signedIn = false;
+	for (let i = 0; i < 20 && !signedIn; i++) {
+		await prePage.goto('/');
+		const owner = prePage.getByText('Set up owner account');
+		const signin = prePage.getByRole('button', { name: /sign in/i });
+		const home = prePage.getByRole('menuitem', { name: 'Overview' });
+		await owner.or(signin).or(home).first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+		if (await owner.isVisible().catch(() => false)) {
+			log('owner setup form shown; filling it (outside the recording)');
+			await prePage.getByLabel('Email').fill(EMAIL);
+			await prePage.getByLabel('First Name').fill('Demo');
+			await prePage.getByLabel('Last Name').fill('Owner');
+			await prePage.getByLabel('Password').fill(PASSWORD);
+			await prePage.getByRole('button', { name: 'Next' }).click();
+			await prePage.waitForTimeout(5000);
+		} else if (await signin.isVisible().catch(() => false)) {
+			log('sign in form shown');
 			await prePage.getByLabel('Email').fill(EMAIL);
 			await prePage.getByLabel('Password').fill(PASSWORD);
-			await prePage.getByRole('button', { name: /sign in/i }).first().click();
-			await prePage.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 30000 });
+			await signin.click();
+			await prePage.waitForTimeout(5000);
+		} else if (await home.isVisible().catch(() => false)) {
+			signedIn = true;
+		} else {
+			log(`waiting for n8n UI (url ${prePage.url()})`);
+			await prePage.waitForTimeout(3000);
 		}
 	}
+	if (!signedIn) throw new Error('could not sign in');
 	await prePage.goto('/home/workflows');
 	await prePage.waitForTimeout(4000);
 	await prePage.screenshot({ path: path.join(OUT, 'shots', '00-pre-home.png') });
