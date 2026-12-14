@@ -80,6 +80,11 @@ jobs:
           (nohup n8n start > "$RUNNER_TEMP/n8n.log" 2>&1 &)
           for i in $(seq 1 120); do curl -sf http://localhost:5678/healthz > /dev/null && break; sleep 2; done
           curl -sf http://localhost:5678/healthz
+          for i in $(seq 1 150); do
+            ui=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5678/signin); st=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5678/rest/settings)
+            [ "$ui" = "200" ] && [ "$st" = "200" ] && break; sleep 2
+          done
+          echo "ui=$ui settings=$st after $i tries"; grep -iE "editor is now|accessible" "$RUNNER_TEMP/n8n.log" || tail -n 15 "$RUNNER_TEMP/n8n.log"
           for i in $(seq 1 30); do
             code=$(curl -s -o /tmp/owner.json -w '%{http_code}' -X POST http://localhost:5678/rest/owner/setup \
               -H 'Content-Type: application/json' \

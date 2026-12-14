@@ -477,6 +477,28 @@ async function main() {
 		await typeInto(limit, '3');
 		await page.keyboard.press('Tab');
 		await sleep(800);
+		await caption('Additional fields > Confidence: Any (also changes seen on a single check)');
+		const add = ndv().getByTestId('collection-parameter-add').first();
+		await human(add);
+		await sleep(800);
+		const confOpt = await firstVisible(
+			[
+				page.locator('.el-popper[aria-hidden="false"]').getByText('Confidence', { exact: true }),
+				page.getByRole('option', { name: 'Confidence' }),
+				ndv().getByText('Confidence', { exact: true }),
+			],
+			5000,
+		);
+		if (!confOpt) throw new Error('no Confidence option');
+		await human(confOpt);
+		await sleep(1000);
+		const conf = ndv().getByTestId('parameter-input-confidence').first();
+		await human(conf);
+		await sleep(700);
+		const anyOpt = page.locator('.el-popper[aria-hidden="false"]').getByText('Any', { exact: true }).first();
+		await human(anyOpt);
+		await sleep(1000);
+		await shot('changes-params');
 		await executeInNdv('changes');
 		await caption('Each changed domain comes back as its own item, with dates and evidence');
 		await sleep(3000);
