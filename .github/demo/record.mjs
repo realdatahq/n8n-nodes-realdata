@@ -12,7 +12,7 @@ const KEY = process.env.RD_KEY || '';
 const EMAIL = process.env.OWNER_EMAIL;
 const PASSWORD = process.env.OWNER_PASSWORD;
 const MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:3b';
-const PAUSE = Number(process.env.PAUSE_SCALE || '0.6');
+const PAUSE = Number(process.env.PAUSE_SCALE || '0.5');
 const FINAL = process.env.MODE === 'final';
 const W = 1280;
 const H = 720;
@@ -234,14 +234,16 @@ async function createCredentialFromNdv(fill, label) {
 	);
 	if (!save) throw new Error('no save button');
 	await human(save);
-	const ok = await modal
-		.getByText(/tested successfully/i)
-		.first()
-		.waitFor({ state: 'visible', timeout: 30000 })
-		.then(() => true)
-		.catch(() => false);
-	log(`credential ${label} test success banner: ${ok}`);
-	await sleep(3500);
+	const okLoc = modal.getByText(/tested successfully/i).or(page.getByText(/Credential successfully created/i)).first();
+	const badLoc = modal.getByText(/Couldn.t connect/i).first();
+	let ok = false;
+	for (let i = 0; i < 100; i++) {
+		if (await okLoc.isVisible().catch(() => false)) { ok = true; break; }
+		if (await badLoc.isVisible().catch(() => false)) break;
+		await new Promise((r) => setTimeout(r, 300));
+	}
+	log(`credential ${label} saved and tested ok: ${ok}`);
+	await sleep(2500);
 	await dump(await shot(`${label}-credential-tested`));
 	if (!ok && (FINAL || label !== 'realdata')) failures.push(`credential ${label}: no success banner`);
 	const close = await firstVisible(
@@ -295,24 +297,14 @@ async function executeInNdv(label, waitMs = 45000) {
 	}
 	await sleep(1500);
 	log(`execute ${label}: output after ${((Date.now() - t) / 1000).toFixed(1)}s`);
-	const errVis = await ndv().getByText(/Problem in node|Authorization failed|Forbidden|invalid_api_key|error/i).first().isVisible().catch(() => false);
+	if (FINAL && (await empty.isVisible().catch(() => false))) failures.push(`execute ${label}: no output`);
+	const errVis = await ndv().getByText(/Problem in node|Authorization failed|invalid_api_key/i).first().isVisible().catch(() => false);
 	if (errVis) {
 		log(`execute ${label}: error text visible`);
 		if (FINAL) failures.push(`execute ${label}: error shown`);
 	}
 	await sleep(2500);
 	await shot(`${label}-output`);
-	// Scroll the output so a reviewer sees more of it.
-	const box = await out.boundingBox().catch(() => null);
-	if (box) {
-		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
-		for (let i = 0; i < 1; i++) {
-			await page.mouse.wheel(0, 300);
-			await sleep(700);
-		}
-		await sleep(1200);
-		await shot(`${label}-output-scrolled`);
-	}
 }
 
 async function fillParam(name, value) {
@@ -510,6 +502,36 @@ async function main() {
 			await sleep(800);
 			await caption('Save: n8n tests the key against GET /api/v1/usage (uses no lookups)');
 		}, 'realdata');
+		await caption('Open the saved credential again: n8n re-runs the credential test');
+		const edit = await firstVisible(
+			[
+				ndv().getByTestId('credential-edit-button'),
+				ndv().getByRole('combobox', { name: 'Select Credential' }).locator('xpath=following::button[1]'),
+			],
+			5000,
+		);
+		if (!edit) throw new Error('no credential edit button');
+		await human(edit);
+		const modal = page.getByRole('dialog').filter({ has: page.getByRole('menuitem', { name: 'Connection' }) }).last();
+		await modal.waitFor({ state: 'visible', timeout: 10000 });
+		const good = modal.getByText(/tested successfully/i).first();
+		const bad = modal.getByText(/Couldn.t connect/i).first();
+		let tested = '';
+		for (let i = 0; i < 60 && !tested; i++) {
+			if (await good.isVisible().catch(() => false)) tested = 'success';
+			else if (await bad.isVisible().catch(() => false)) tested = 'failed';
+			else await new Promise((r) => setTimeout(r, 300));
+		}
+		log(`credential re-test banner: ${tested || 'none'}`);
+		if (FINAL && tested !== 'success') failures.push('credential re-test did not show success');
+		await caption(tested === 'success' ? 'Connection tested successfully (the key stays masked)' : 'Credential test result');
+		await sleep(4000);
+		await shot('realdata-credential-retest');
+		const close = modal.getByRole('button', { name: 'Close', exact: true }).first();
+		if (await close.isVisible().catch(() => false)) await human(close);
+		else await page.keyboard.press('Escape');
+		await modal.waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
+		await sleep(800);
 	});
 
 	// 4. Common actions.
@@ -636,7 +658,7 @@ async function main() {
 		await typeInto(page.getByTestId('node-creator-search-bar').or(page.getByPlaceholder(/Search nodes|Search/i)).first(), 'Real Data', 70);
 		await sleep(900);
 		await dump(await shot('tool-search'));
-		await human(page.getByTestId('node-creator-item-name').getByText(/^Real Data( Tool)?$/).first());
+		await human(page.getByText('Real Data Tool', { exact: true }).first());
 		await sleep(900);
 		const action = page.getByTestId('node-creator-item-name').getByText('Look up the tech stack of a domain', { exact: true }).first();
 		if (await action.isVisible().catch(() => false)) await pickAction('Look up the tech stack of a domain');
