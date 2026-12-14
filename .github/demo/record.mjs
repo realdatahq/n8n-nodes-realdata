@@ -99,6 +99,19 @@ async function typeInto(locator, text, delay = 55) {
 	await locator.pressSequentially(text, { delay });
 }
 
+// Accessibility tree dump for debugging selectors. Rehearsal only (never with the real key).
+async function dump(pngPath) {
+	if (process.env.MODE === 'final') return;
+	try {
+		const n = await page.locator('[data-test-id]').count();
+		const aria = await page.locator('body').ariaSnapshot();
+		fs.writeFileSync(pngPath.replace(/\.png$/, '.aria.txt'), `data-test-id count: ${n}
+${aria}`);
+	} catch (e) {
+		log('dump failed ' + String(e).slice(0, 100));
+	}
+}
+
 async function step(name, fn) {
 	log(`STEP ${name}`);
 	try {
@@ -108,7 +121,8 @@ async function step(name, fn) {
 		const msg = String(e && e.message ? e.message : e).split('\n')[0].slice(0, 300);
 		log(`FAIL ${name}: ${msg}`);
 		failures.push(`${name}: ${msg}`);
-		await shot(`fail-${name.replace(/[^a-z0-9]+/gi, '_')}`);
+		const f = await shot(`fail-${name.replace(/[^a-z0-9]+/gi, '_')}`);
+		await dump(f);
 	}
 }
 
@@ -156,27 +170,32 @@ async function openNodeCreator(fromPlus) {
 		await human(fromPlus);
 	} else {
 		const plus = await firstVisible(
-			[page.getByTestId('canvas-add-button'), page.getByTestId('node-creator-plus-button')],
+			[
+				page.getByTestId('canvas-add-button'),
+				page.getByText('Add first step', { exact: false }),
+				page.getByTestId('node-creator-plus-button'),
+				page.getByRole('button', { name: /open nodes panel|add node|add step/i }),
+			],
 			8000,
 		);
 		if (!plus) throw new Error('no node creator plus button');
 		await human(plus);
 	}
-	await page.getByTestId('node-creator').waitFor({ state: 'visible', timeout: 10000 });
+	await page.getByTestId('node-creator-search-bar').or(page.getByPlaceholder(/Search nodes|Search/i)).first().waitFor({ state: 'visible', timeout: 10000 });
 	await sleep(500);
 }
 
 async function searchAndPick(searchText, itemName) {
-	const bar = page.getByTestId('node-creator-search-bar');
+	const bar = page.getByTestId('node-creator-search-bar').or(page.getByPlaceholder(/Search nodes|Search/i)).first();
 	await typeInto(bar, searchText, 70);
 	await sleep(900);
-	const item = page.getByTestId('node-creator-item-name').getByText(itemName, { exact: true }).first();
+	const item = page.getByTestId('node-creator-item-name').getByText(itemName, { exact: true }).or(page.getByText(itemName, { exact: true })).first();
 	await human(item);
 	await sleep(900);
 }
 
 async function pickAction(actionText) {
-	const action = page.getByTestId('node-creator-item-name').getByText(actionText, { exact: true }).first();
+	const action = page.getByTestId('node-creator-item-name').getByText(actionText, { exact: true }).or(page.getByText(actionText, { exact: true })).first();
 	await human(action);
 	await ndv().waitFor({ state: 'visible', timeout: 15000 });
 	await sleep(1200);
@@ -383,18 +402,22 @@ async function main() {
 		);
 		if (!install) throw new Error('no install button');
 		await human(install);
-		const modal = page.getByTestId('communityPackageInstall-modal');
+		const modal = page.getByTestId('communityPackageInstall-modal').or(page.getByRole('dialog').filter({ hasText: 'Install community nodes' })).first();
 		await modal.waitFor({ state: 'visible' });
 		await caption('Install the package n8n-nodes-realdata from npm (latest version, 0.1.1)');
 		await sleep(1200);
-		await typeInto(modal.locator('input').first(), 'n8n-nodes-realdata', 80);
+		await typeInto(modal.getByPlaceholder(/n8n-nodes/).or(modal.getByRole('textbox')).first(), 'n8n-nodes-realdata', 80);
 		await sleep(800);
-		await human(page.getByTestId('user-agreement-checkbox'));
+		await human(page.getByTestId('user-agreement-checkbox').or(modal.getByText(/I understand the risks/)).first());
 		await sleep(1000);
 		await shot('install-modal');
-		await human(page.getByTestId('install-community-package-button'));
+		await human(page.getByTestId('install-community-package-button').or(modal.getByRole('button', { name: 'Install', exact: true })).first());
 		await modal.waitFor({ state: 'hidden', timeout: 120000 });
-		const card = page.getByTestId('community-package-card').filter({ hasText: 'n8n-nodes-realdata' });
+		const card = page
+			.getByTestId('community-package-card')
+			.filter({ hasText: 'n8n-nodes-realdata' })
+			.or(page.locator('main, #app').getByText('n8n-nodes-realdata', { exact: false }))
+			.first();
 		await card.waitFor({ state: 'visible', timeout: 30000 });
 		await caption('Installed: n8n-nodes-realdata 0.1.1 with the Real Data node');
 		await human(card, 'hover');
