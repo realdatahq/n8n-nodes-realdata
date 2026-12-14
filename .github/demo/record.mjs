@@ -1,0 +1,611 @@
+// Records one continuous walkthrough of n8n-nodes-realdata for n8n's verification review.
+// Runs only on GitHub Actions (see .github/workflows/demo.yml). One browser context, one
+// recording, no cuts. The API key comes from the environment and is typed into a password
+// field only, so it shows as dots; it is never logged.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const BASE = process.env.N8N_URL || 'http://localhost:5678';
+const OUT = process.env.OUT_DIR || 'out';
+const KEY = process.env.RD_KEY || '';
+const EMAIL = process.env.OWNER_EMAIL;
+const PASSWORD = process.env.OWNER_PASSWORD;
+const MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:3b';
+const PAUSE = Number(process.env.PAUSE_SCALE || '1');
+const W = 1280;
+const H = 720;
+
+fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true });
+const t0 = Date.now();
+const failures = [];
+let shotN = 0;
+const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${m}`);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms * PAUSE));
+
+// Overlay: a visible cursor with click ripple and a caption bar. pointer-events none.
+const overlayScript = () => {
+	const install = () => {
+		if (document.getElementById('__demo_cursor')) return;
+		const c = document.createElement('div');
+		c.id = '__demo_cursor';
+		c.style.cssText =
+			'position:fixed;left:0;top:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;' +
+			'background:rgba(255,80,40,.55);border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.4);' +
+			'z-index:2147483647;pointer-events:none;transition:transform .12s';
+		document.documentElement.appendChild(c);
+		const cap = document.createElement('div');
+		cap.id = '__demo_caption';
+		cap.style.cssText =
+			'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);max-width:80%;padding:7px 16px;' +
+			'border-radius:8px;background:rgba(20,20,30,.86);color:#fff;font:600 15px/1.35 system-ui,sans-serif;' +
+			'z-index:2147483646;pointer-events:none;text-align:center;display:none';
+		document.documentElement.appendChild(cap);
+		const saved = sessionStorage.getItem('__demo_caption');
+		if (saved) {
+			cap.textContent = saved;
+			cap.style.display = 'block';
+		}
+		window.addEventListener('mousemove', (e) => {
+			c.style.left = e.clientX + 'px';
+			c.style.top = e.clientY + 'px';
+		}, true);
+		window.addEventListener('mousedown', () => (c.style.transform = 'scale(.6)'), true);
+		window.addEventListener('mouseup', () => (c.style.transform = 'scale(1)'), true);
+	};
+	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);
+	else install();
+	window.__demoCaption = (t) => {
+		install();
+		sessionStorage.setItem('__demo_caption', t || '');
+		const cap = document.getElementById('__demo_caption');
+		if (!cap) return;
+		cap.textContent = t || '';
+		cap.style.display = t ? 'block' : 'none';
+	};
+};
+
+let page;
+
+async function caption(text) {
+	log(`CAPTION: ${text}`);
+	await page.evaluate((t) => window.__demoCaption && window.__demoCaption(t), text).catch(() => {});
+}
+
+async function shot(name) {
+	shotN += 1;
+	const f = path.join(OUT, 'shots', `${String(shotN).padStart(2, '0')}-${name}.png`);
+	await page.screenshot({ path: f }).catch(() => {});
+	return f;
+}
+
+// Move the visible cursor to a locator, then click it.
+async function human(locator, action = 'click', opts = {}) {
+	await locator.waitFor({ state: 'visible', timeout: opts.timeout ?? 15000 });
+	await locator.scrollIntoViewIfNeeded().catch(() => {});
+	const box = await locator.boundingBox();
+	if (box) {
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 18 });
+		await sleep(250);
+	}
+	if (action === 'click') await locator.click(opts);
+	else if (action === 'dblclick') await locator.dblclick(opts);
+	else if (action === 'hover') await locator.hover(opts);
+}
+
+async function typeInto(locator, text, delay = 55) {
+	await human(locator);
+	await locator.fill('');
+	await locator.pressSequentially(text, { delay });
+}
+
+async function step(name, fn) {
+	log(`STEP ${name}`);
+	try {
+		await fn();
+		log(`OK ${name}`);
+	} catch (e) {
+		const msg = String(e && e.message ? e.message : e).split('\n')[0].slice(0, 300);
+		log(`FAIL ${name}: ${msg}`);
+		failures.push(`${name}: ${msg}`);
+		await shot(`fail-${name.replace(/[^a-z0-9]+/gi, '_')}`);
+	}
+}
+
+async function firstVisible(locators, timeout = 10000) {
+	const end = Date.now() + timeout;
+	while (Date.now() < end) {
+		for (const l of locators) {
+			if (await l.first().isVisible().catch(() => false)) return l.first();
+		}
+		await new Promise((r) => setTimeout(r, 250));
+	}
+	return null;
+}
+
+async function dismissPopups() {
+	for (let i = 0; i < 3; i++) {
+		const btn = await firstVisible(
+			[
+				page.getByRole('button', { name: /^(Skip|Got it|Dismiss|Maybe later|Not now|Close)$/i }),
+				page.locator('.el-dialog__headerbtn'),
+			],
+			800,
+		);
+		if (!btn) return;
+		await btn.click().catch(() => {});
+		await sleep(400);
+	}
+}
+
+const ndv = () => page.getByTestId('ndv');
+
+async function closeNdv() {
+	const btn = await firstVisible(
+		[page.getByTestId('ndv-close-button'), page.getByTestId('back-to-canvas')],
+		3000,
+	);
+	if (btn) await human(btn);
+	else await page.keyboard.press('Escape');
+	await ndv().waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
+	await sleep(600);
+}
+
+async function openNodeCreator(fromPlus) {
+	if (fromPlus) {
+		await human(fromPlus);
+	} else {
+		const plus = await firstVisible(
+			[page.getByTestId('canvas-add-button'), page.getByTestId('node-creator-plus-button')],
+			8000,
+		);
+		if (!plus) throw new Error('no node creator plus button');
+		await human(plus);
+	}
+	await page.getByTestId('node-creator').waitFor({ state: 'visible', timeout: 10000 });
+	await sleep(500);
+}
+
+async function searchAndPick(searchText, itemName) {
+	const bar = page.getByTestId('node-creator-search-bar');
+	await typeInto(bar, searchText, 70);
+	await sleep(900);
+	const item = page.getByTestId('node-creator-item-name').getByText(itemName, { exact: true }).first();
+	await human(item);
+	await sleep(900);
+}
+
+async function pickAction(actionText) {
+	const action = page.getByTestId('node-creator-item-name').getByText(actionText, { exact: true }).first();
+	await human(action);
+	await ndv().waitFor({ state: 'visible', timeout: 15000 });
+	await sleep(1200);
+}
+
+// Creates a credential from the NDV credential slot. fill(modal) fills the fields.
+async function createCredentialFromNdv(fill, label) {
+	const slot = ndv().getByTestId('node-credentials-slot').first();
+	await slot.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+	const setupManually = slot.getByTestId('setup-manually-link');
+	const emptyBtn = slot.getByTestId('node-credentials-empty-state').getByRole('button');
+	const select = slot.getByTestId('node-credentials-select');
+	const emptyState = slot.getByTestId('node-credentials-empty-state');
+	const which = await firstVisible([setupManually, emptyBtn, select, emptyState], 10000);
+	if (!which) throw new Error('no credential slot');
+	if (which === setupManually.first() || which === emptyBtn.first()) {
+		await human(which);
+	} else {
+		await human(which);
+		await sleep(500);
+		const createNew = await firstVisible(
+			[
+				page.getByTestId('node-credentials-select-item-new'),
+				page.locator('.el-popper[aria-hidden="false"]').getByText('Create new credential'),
+			],
+			5000,
+		);
+		if (!createNew) throw new Error('no create new credential option');
+		await human(createNew);
+	}
+	const modal = page.getByTestId('editCredential-modal');
+	await modal.waitFor({ state: 'visible', timeout: 10000 });
+	await sleep(1500);
+	await shot(`${label}-modal-open`);
+	await fill(modal);
+	await sleep(800);
+	const save = modal.getByTestId('credential-save-button').or(page.getByTestId('credential-save-button')).first();
+	await human(save);
+	const ok = await modal
+		.getByText(/tested successfully/i)
+		.first()
+		.waitFor({ state: 'visible', timeout: 30000 })
+		.then(() => true)
+		.catch(() => false);
+	log(`credential ${label} test success banner: ${ok}`);
+	if (ok) await modal.getByText(/tested successfully/i).first().scrollIntoViewIfNeeded().catch(() => {});
+	await sleep(3500);
+	await shot(`${label}-credential-tested`);
+	if (!ok) failures.push(`credential ${label}: no success banner`);
+	// Close the credential modal.
+	const dialog = page.getByRole('dialog').filter({ has: modal });
+	const close = await firstVisible(
+		[dialog.locator('.el-dialog__headerbtn'), dialog.getByRole('button', { name: /close/i })],
+		3000,
+	);
+	if (close) await human(close);
+	else await page.keyboard.press('Escape');
+	await modal.waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
+	await sleep(1200);
+}
+
+async function executeInNdv(label, waitMs = 60000) {
+	const btn = ndv().getByTestId('node-execute-button').first();
+	await human(btn);
+	const out = ndv().getByTestId('output-panel');
+	const done = await firstVisible(
+		[
+			out.getByTestId('node-run-info'),
+			out.getByTestId('ndv-data-container'),
+			ndv().getByTestId('node-error-message'),
+			out.getByText(/No output data/i),
+		],
+		waitMs,
+	);
+	log(`execute ${label}: ${done ? 'output shown' : 'no output seen'}`);
+	{
+		const err = await ndv().getByTestId('node-error-message').first().isVisible().catch(() => false);
+		if (err) {
+			const t = (await ndv().getByTestId('node-error-message').first().innerText().catch(() => '')).slice(0, 200);
+			log(`execute ${label}: error shown: ${t}`);
+			failures.push(`execute ${label}: node error`);
+		}
+	}
+	await sleep(2500);
+	await shot(`${label}-output`);
+	// Scroll the output so a reviewer sees more of it.
+	const box = await out.boundingBox().catch(() => null);
+	if (box) {
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
+		for (let i = 0; i < 3; i++) {
+			await page.mouse.wheel(0, 220);
+			await sleep(700);
+		}
+		await sleep(1200);
+		await shot(`${label}-output-scrolled`);
+	}
+}
+
+async function fillParam(name, value) {
+	const input = ndv().getByTestId(`parameter-input-${name}`).locator('input, textarea').first();
+	await typeInto(input, value);
+	await page.keyboard.press('Tab').catch(() => {});
+	await sleep(700);
+}
+
+async function addRealDataNode(actionText) {
+	await openNodeCreator();
+	await searchAndPick('Real Data', 'Real Data');
+	await pickAction(actionText);
+}
+
+async function main() {
+	const browser = await chromium.launch({ headless: true });
+
+	// Sign in once, outside the recording, and carry the session into the recorded context.
+	const pre = await browser.newContext({ baseURL: BASE, viewport: { width: W, height: H } });
+	const prePage = await pre.newPage();
+	await prePage.goto('/signin');
+	await prePage.getByRole('textbox', { name: 'Email' }).fill(EMAIL);
+	await prePage.getByRole('textbox', { name: 'Password' }).fill(PASSWORD);
+	await prePage.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await prePage.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 30000 });
+	await prePage.waitForTimeout(2500);
+	const state = await pre.storageState();
+	await pre.close();
+
+	const ctx = await browser.newContext({
+		baseURL: BASE,
+		viewport: { width: W, height: H },
+		storageState: state,
+		recordVideo: { dir: path.join(OUT, 'raw'), size: { width: W, height: H } },
+	});
+	await ctx.addInitScript(overlayScript);
+	page = await ctx.newPage();
+	page.setDefaultTimeout(15000);
+
+	// 1. Open n8n and install the node from npm.
+	await step('open n8n', async () => {
+		await page.goto('/home/workflows');
+		await page.waitForLoadState('networkidle').catch(() => {});
+		await page.mouse.move(W / 2, H / 2);
+		await dismissPopups();
+		await caption('n8n (latest version) running on a fresh instance. First, install the node from npm.');
+		await sleep(3500);
+		await shot('home');
+	});
+
+	await step('go to community nodes', async () => {
+		const settings = await firstVisible(
+			[
+				page.getByTestId('main-sidebar-settings'),
+				page.locator('[data-test-id="main-sidebar"]').getByText('Settings', { exact: true }),
+				page.getByRole('link', { name: 'Settings' }),
+				page.getByText('Settings', { exact: true }),
+			],
+			4000,
+		);
+		if (settings) {
+			await human(settings);
+			await sleep(1500);
+		}
+		const cn = await firstVisible(
+			[page.getByTestId('menu-item').filter({ hasText: 'Community nodes' }), page.getByText('Community nodes', { exact: true })],
+			5000,
+		);
+		if (cn) await human(cn);
+		else await page.goto('/settings/community-nodes');
+		await page.waitForURL(/community-nodes/, { timeout: 10000 }).catch(() => {});
+		await caption('Settings > Community nodes');
+		await sleep(2500);
+		await shot('community-nodes-empty');
+	});
+
+	await step('install n8n-nodes-realdata', async () => {
+		const install = await firstVisible(
+			[
+				page.getByTestId('empty-state').locator('button'),
+				page.getByRole('button', { name: /^Install/ }),
+			],
+			8000,
+		);
+		if (!install) throw new Error('no install button');
+		await human(install);
+		const modal = page.getByTestId('communityPackageInstall-modal');
+		await modal.waitFor({ state: 'visible' });
+		await caption('Install the package n8n-nodes-realdata from npm (latest version, 0.1.1)');
+		await sleep(1200);
+		await typeInto(modal.locator('input').first(), 'n8n-nodes-realdata', 80);
+		await sleep(800);
+		await human(page.getByTestId('user-agreement-checkbox'));
+		await sleep(1000);
+		await shot('install-modal');
+		await human(page.getByTestId('install-community-package-button'));
+		await modal.waitFor({ state: 'hidden', timeout: 120000 });
+		const card = page.getByTestId('community-package-card').filter({ hasText: 'n8n-nodes-realdata' });
+		await card.waitFor({ state: 'visible', timeout: 30000 });
+		await caption('Installed: n8n-nodes-realdata 0.1.1 with the Real Data node');
+		await human(card, 'hover');
+		await sleep(4500);
+		await shot('community-nodes-installed');
+		log(`card text: ${(await card.innerText()).replace(/\s+/g, ' ').slice(0, 200)}`);
+	});
+
+	// 2. New workflow, insert the node.
+	await step('create workflow', async () => {
+		await caption('Create a new workflow');
+		const back = await firstVisible(
+			[page.getByText('Back to home', { exact: false }), page.getByRole('link', { name: /Overview/i })],
+			2000,
+		);
+		if (back) {
+			await human(back);
+			await sleep(1200);
+		} else {
+			await page.goto('/home/workflows');
+		}
+		await dismissPopups();
+		const create = await firstVisible(
+			[
+				page.getByTestId('add-resource-workflow'),
+				page.getByRole('button', { name: /Create workflow/i }),
+				page.getByTestId('new-workflow-card'),
+			],
+			6000,
+		);
+		if (create) await human(create);
+		else await page.goto('/workflow/new');
+		await page.waitForURL(/\/workflow\//, { timeout: 15000 });
+		await sleep(2000);
+		await dismissPopups();
+		await shot('new-workflow');
+	});
+
+	await step('insert Real Data node (Look Up Domain)', async () => {
+		await caption('Insert the Real Data node: search "Real Data" in the nodes panel');
+		await openNodeCreator();
+		await searchAndPick('Real Data', 'Real Data');
+		await caption('The node offers Tech Stack, Company List, Bulk Job and Account actions');
+		await sleep(3500);
+		await shot('real-data-actions');
+		await caption('Tech Stack > Look Up Domain');
+		await pickAction('Look up the tech stack of a domain');
+		await shot('ndv-lookup');
+	});
+
+	// 3. Credential.
+	await step('create Real Data API credential', async () => {
+		await caption('Set up a new "Real Data API" credential (the key field is masked)');
+		await createCredentialFromNdv(async (modal) => {
+			const input = modal.getByTestId('parameter-input-apiKey').locator('input').first();
+			await input.waitFor({ state: 'visible' });
+			const type = await input.getAttribute('type');
+			log(`apiKey input type: ${type}`);
+			if (type !== 'password') throw new Error('API key field is not a password field; stopping to keep the key off screen');
+			await human(input);
+			await input.fill(KEY);
+			await sleep(800);
+			await caption('Save: n8n tests the key against GET /api/v1/usage (uses no lookups)');
+		}, 'realdata');
+	});
+
+	// 4. Common actions.
+	await step('Look Up Domain stripe.com', async () => {
+		await caption('Tech Stack > Look Up Domain: stripe.com');
+		await fillParam('domain', 'stripe.com');
+		await executeInNdv('lookup');
+		await caption('Technologies, SaaS accounts, email provider, SPF and DMARC of stripe.com');
+		await sleep(3000);
+		await closeNdv();
+	});
+
+	await step('Company List Get PowerReviews', async () => {
+		await caption('Company List > Get: every company using PowerReviews');
+		await addRealDataNode('Get companies using a technology');
+		await fillParam('tech', 'PowerReviews');
+		await executeInNdv('companylist');
+		await caption('Returns a signed CSV link with the companies using PowerReviews');
+		await sleep(3000);
+		await closeNdv();
+	});
+
+	await step('Get Changes HubSpot', async () => {
+		await caption('Tech Stack > Get Changes: sites that removed a technology (limit 3)');
+		await addRealDataNode('Get tech stack changes');
+		await fillParam('tech', process.env.CHANGES_TECH || 'HubSpot');
+		const limit = ndv().getByTestId('parameter-input-limit').locator('input').first();
+		await typeInto(limit, '3');
+		await page.keyboard.press('Tab');
+		await sleep(800);
+		await executeInNdv('changes');
+		await caption('Each changed domain comes back as its own item, with dates and evidence');
+		await sleep(3000);
+		await closeNdv();
+	});
+
+	await step('Account Get Usage', async () => {
+		await caption('Account > Get Usage: lookups used and left on the key');
+		await addRealDataNode('Get key usage');
+		await executeInNdv('usage', 30000);
+		await sleep(2000);
+		await closeNdv();
+		await caption('The workflow with the Real Data node and its four actions');
+		await page.keyboard.press('Shift+1').catch(() => {});
+		await sleep(3500);
+		await shot('workflow-canvas');
+	});
+
+	// 5. AI agent tool.
+	await step('new workflow for agent', async () => {
+		await caption('Use the Real Data node as a tool for an AI Agent');
+		await page.goto('/workflow/new');
+		await page.waitForURL(/\/workflow\//);
+		await sleep(2000);
+		await dismissPopups();
+	});
+
+	await step('add AI Agent', async () => {
+		await openNodeCreator();
+		await searchAndPick('AI Agent', 'AI Agent');
+		await ndv().waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+		await sleep(1500);
+		if (await ndv().isVisible()) await closeNdv();
+		await shot('agent-added');
+	});
+
+	await step('add Ollama Chat Model', async () => {
+		await caption('Chat model: Ollama running locally on this machine (no external LLM account)');
+		const plus = page
+			.locator('[data-test-id="canvas-node-input-handle"][data-connection-type="ai_languageModel"] [data-test-id="canvas-handle-plus"]')
+			.first();
+		await openNodeCreator(plus);
+		await searchAndPick('Ollama', 'Ollama Chat Model');
+		await ndv().waitFor({ state: 'visible', timeout: 10000 });
+		await sleep(1000);
+		await createCredentialFromNdv(async (modal) => {
+			const input = modal.getByTestId('parameter-input-baseUrl').locator('input').first();
+			await input.waitFor({ state: 'visible' });
+			const v = await input.inputValue();
+			if (v !== 'http://localhost:11434') await typeInto(input, 'http://localhost:11434', 30);
+			await sleep(800);
+		}, 'ollama');
+		const model = ndv().getByTestId('parameter-input-model').first();
+		await human(model);
+		await sleep(1500);
+		const opt = page.locator('.el-popper[aria-hidden="false"]').getByText(MODEL, { exact: true }).first();
+		await human(opt);
+		await sleep(1500);
+		await shot('ollama-model');
+		await closeNdv();
+	});
+
+	await step('add Real Data tool', async () => {
+		await caption('Tool: the Real Data node, Look Up Domain, with the domain chosen by the model');
+		const plus = page
+			.locator('[data-test-id="canvas-node-input-handle"][data-connection-type="ai_tool"] [data-test-id="canvas-handle-plus"]')
+			.first();
+		await openNodeCreator(plus);
+		await searchAndPick('Real Data', 'Real Data Tool');
+		const action = page.getByTestId('node-creator-item-name').getByText('Look up the tech stack of a domain', { exact: true }).first();
+		if (await action.isVisible().catch(() => false)) await pickAction('Look up the tech stack of a domain');
+		await ndv().waitFor({ state: 'visible', timeout: 10000 });
+		await sleep(1500);
+		const domain = ndv().getByTestId('parameter-input-domain').first();
+		await human(domain, 'hover');
+		await sleep(500);
+		const fromAi = ndv().getByTestId('from-ai-override-button').first();
+		await human(fromAi);
+		await sleep(2500);
+		await shot('tool-ndv');
+		await closeNdv();
+		await page.keyboard.press('Shift+1').catch(() => {});
+		await sleep(2500);
+		await shot('agent-canvas');
+	});
+
+	await step('chat with agent', async () => {
+		const open = await firstVisible(
+			[page.getByRole('button', { name: 'Open chat' }), page.getByTestId('workflow-chat-button')],
+			8000,
+		);
+		if (!open) throw new Error('no open chat button');
+		await human(open);
+		const chat = page.getByTestId('canvas-chat');
+		const input = chat.locator('.chat-inputs textarea').first();
+		await input.waitFor({ state: 'visible', timeout: 10000 });
+		await caption('Ask the agent a question that needs the Real Data tool');
+		await typeInto(input, process.env.AGENT_PROMPT || 'What tech stack does stripe.com use? Name its email provider and a few key technologies.', 35);
+		await sleep(600);
+		const send = chat.locator('.chat-input-send-button').first();
+		if (await send.isVisible().catch(() => false)) await human(send);
+		else await page.keyboard.press('Enter');
+		await caption('The agent calls the Real Data tool (local CPU model, so it takes a moment)');
+		const bot = chat.locator('.chat-messages-list .chat-message.chat-message-from-bot:not(.chat-message-typing)').last();
+		const started = Date.now();
+		await bot.waitFor({ state: 'visible', timeout: Number(process.env.AGENT_TIMEOUT_MS || 240000) });
+		log(`agent answered after ${((Date.now() - started) / 1000).toFixed(1)}s`);
+		await sleep(1500);
+		await caption('The agent answered using data from the Real Data tool');
+		await shot('agent-answer');
+		await sleep(5000);
+		const entry = page.getByTestId('logs-overview-body').getByRole('treeitem').filter({ hasText: /Real Data/ }).first();
+		if (await entry.isVisible().catch(() => false)) {
+			await caption('Logs: the Real Data tool call, with the domain the model chose and the result');
+			await human(entry);
+			await sleep(6000);
+			await shot('agent-tool-log');
+		} else {
+			log('no Real Data log entry visible');
+		}
+		const answer = (await bot.innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300);
+		log(`agent answer: ${answer}`);
+	});
+
+	await step('end', async () => {
+		await caption('n8n-nodes-realdata: install, credential test, four actions and AI agent tool use');
+		await sleep(4000);
+	});
+
+	const video = page.video();
+	await ctx.close();
+	await browser.close();
+	const vp = await video.path();
+	fs.copyFileSync(vp, path.join(OUT, 'demo.webm'));
+	log(`video saved; failures: ${failures.length}`);
+	fs.writeFileSync(path.join(OUT, 'failures.txt'), failures.join('\n') + '\n');
+	for (const f of failures) log(`FAILURE ${f}`);
+}
+
+main().catch((e) => {
+	console.error('fatal', String(e && e.message ? e.message : e).split('\n')[0]);
+	process.exit(1);
+});

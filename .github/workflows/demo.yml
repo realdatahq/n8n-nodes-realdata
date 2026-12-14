@@ -1,0 +1,168 @@
+name: Record demo video
+# Manual only. Records one continuous walkthrough of the node for n8n's verification review.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'rehearsal uses a dummy Real Data key (no lookups used); final uses the real key'
+        required: true
+        default: rehearsal
+        type: choice
+        options: [rehearsal, final]
+      measure:
+        description: 'Measure API answer sizes and local model speed before recording (uses a few lookups)'
+        required: false
+        default: false
+        type: boolean
+      n8n_version:
+        description: 'n8n version from npm'
+        required: false
+        default: latest
+      ollama_model:
+        description: 'Ollama model for the AI agent part'
+        required: false
+        default: 'qwen2.5:3b'
+      changes_tech:
+        description: 'Technology for the Get Changes step'
+        required: false
+        default: 'HubSpot'
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      N8N_PORT: '5678'
+      N8N_USER_FOLDER: ${{ runner.temp }}/n8n-home
+      N8N_DIAGNOSTICS_ENABLED: 'false'
+      N8N_VERSION_NOTIFICATIONS_ENABLED: 'false'
+      N8N_PERSONALIZATION_ENABLED: 'false'
+      N8N_TEMPLATES_ENABLED: 'false'
+      N8N_HIRING_BANNER_ENABLED: 'false'
+      N8N_SECURE_COOKIE: 'false'
+      N8N_COMMUNITY_PACKAGES_ENABLED: 'true'
+      N8N_COMMUNITY_PACKAGES_ALLOW_TOOL_USAGE: 'true'
+      OWNER_EMAIL: demo.owner@example.com
+      OWNER_PASSWORD: DemoOwner2026pass
+      OLLAMA_MODEL: ${{ inputs.ollama_model }}
+      CHANGES_TECH: ${{ inputs.changes_tech }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install Ollama and pull the model (background)
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          mkdir -p "$RUNNER_TEMP/ollama"
+          (OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_KEEP_ALIVE=-1 OLLAMA_HOST=127.0.0.1:11434 nohup ollama serve > "$RUNNER_TEMP/ollama/serve.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:11434/api/tags > /dev/null && break; sleep 1; done
+          (nohup ollama pull "$OLLAMA_MODEL" > "$RUNNER_TEMP/ollama/pull.log" 2>&1 &)
+
+      - name: Install n8n, ffmpeg and Playwright
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          npm install -g "n8n@${{ inputs.n8n_version }}" --loglevel=error
+          n8n --version
+          mkdir -p "$RUNNER_TEMP/rec" && cp .github/demo/record.mjs "$RUNNER_TEMP/rec/"
+          cd "$RUNNER_TEMP/rec" && npm init -y > /dev/null && npm install playwright@1.57.0 --loglevel=error
+          npx playwright install --with-deps chromium > /dev/null
+
+      - name: Start n8n and create the demo owner
+        run: |
+          mkdir -p "$N8N_USER_FOLDER"
+          (nohup n8n start > "$RUNNER_TEMP/n8n.log" 2>&1 &)
+          for i in $(seq 1 120); do curl -sf http://localhost:5678/healthz > /dev/null && break; sleep 2; done
+          curl -sf http://localhost:5678/healthz
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /tmp/owner.json -w '%{http_code}' -X POST http://localhost:5678/rest/owner/setup \
+              -H 'Content-Type: application/json' \
+              -d "{\"email\":\"$OWNER_EMAIL\",\"firstName\":\"Demo\",\"lastName\":\"Owner\",\"password\":\"$OWNER_PASSWORD\"}")
+            echo "owner setup: $code"; [ "$code" = "200" ] && break; sleep 2
+          done
+          ls "$N8N_USER_FOLDER/.n8n" || true
+
+      - name: Lookups before (numbers only)
+        env:
+          K: ${{ secrets.REALDATA_DEMO_KEY }}
+        run: |
+          curl -s -H "x-api-key: $K" https://realdatahq.com/api/v1/usage | jq -c '{used, remaining, limit}' | tee "$RUNNER_TEMP/usage_before.json"
+
+      - name: Wait for the model and warm it up
+        run: |
+          for i in $(seq 1 180); do ollama list | grep -q "${OLLAMA_MODEL%%:*}" && break; sleep 5; done
+          tail -c 300 "$RUNNER_TEMP/ollama/pull.log" | tr '\r' '\n' | tail -2
+          ollama list
+          time curl -s http://127.0.0.1:11434/api/generate -d "{\"model\":\"$OLLAMA_MODEL\",\"prompt\":\"Say OK\",\"stream\":false}" | jq -r .response
+
+      - name: Measure (optional; numbers only)
+        if: ${{ inputs.measure }}
+        env:
+          K: ${{ secrets.REALDATA_DEMO_KEY }}
+        run: |
+          curl -s -H "x-api-key: $K" "https://realdatahq.com/api/v1/techstack?domain=stripe.com" > /tmp/lookup.json
+          echo "lookup stripe.com bytes: $(wc -c < /tmp/lookup.json)"
+          jq -r 'paths(scalars) | map(tostring) | join(".")' /tmp/lookup.json | sed 's/\.[0-9]\+\././g' | sort -u | head -40
+          for t in "$CHANGES_TECH" "Google Analytics"; do
+            q=$(jq -rn --arg t "$t" '$t|@uri')
+            curl -s -H "x-api-key: $K" "https://realdatahq.com/api/v1/techstack/changes?tech=$q&change=removed&limit=1" > /tmp/ch.json
+            echo "changes removed $t: rows=$(jq '.rows|length' /tmp/ch.json) keys=$(jq -c 'del(.rows)|keys' /tmp/ch.json) counts=$(jq -c '.count // .total // .counts // null' /tmp/ch.json)"
+          done
+          # Local model speed with a tool result of this size.
+          jq -n --arg m "$OLLAMA_MODEL" --rawfile r /tmp/lookup.json '{model:$m,stream:false,messages:[{role:"user",content:"What tech stack does stripe.com use?"},{role:"assistant",content:"",tool_calls:[{function:{name:"lookup",arguments:{domain:"stripe.com"}}}]},{role:"tool",content:$r}]}' > /tmp/chat.json
+          time curl -s http://127.0.0.1:11434/api/chat -d @/tmp/chat.json | jq -c '{prompt_eval_count, eval_count, total_s: (.total_duration/1e9)}'
+
+      - name: Record the walkthrough
+        env:
+          REAL_KEY: ${{ secrets.REALDATA_DEMO_KEY }}
+          MODE: ${{ inputs.mode }}
+          OUT_DIR: ${{ runner.temp }}/demo-out
+        run: |
+          if [ "$MODE" = "final" ]; then export RD_KEY="$REAL_KEY"; else export RD_KEY="rd_rehearsal_dummy_key_000000000000"; fi
+          cd "$RUNNER_TEMP/rec" && node record.mjs
+
+      - name: Convert to MP4 and extract check frames
+        if: always()
+        run: |
+          O="$RUNNER_TEMP/demo-out"
+          if [ -f "$O/demo.webm" ]; then
+            ffmpeg -loglevel error -y -i "$O/demo.webm" -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p -movflags +faststart "$O/n8n-nodes-realdata-demo.mp4"
+            ffprobe -v error -show_entries format=duration,size -show_entries stream=width,height,codec_name -of compact "$O/n8n-nodes-realdata-demo.mp4"
+            mkdir -p "$O/frames"
+            ffmpeg -loglevel error -y -i "$O/n8n-nodes-realdata-demo.mp4" -vf fps=1/20 "$O/frames/f%03d.png"
+            ls "$O/frames" | wc -l
+          fi
+
+      - name: Lookups after (numbers only)
+        if: always()
+        env:
+          K: ${{ secrets.REALDATA_DEMO_KEY }}
+        run: |
+          curl -s -H "x-api-key: $K" https://realdatahq.com/api/v1/usage | jq -c '{used, remaining, limit}' | tee "$RUNNER_TEMP/usage_after.json"
+          echo "used during run: $(( $(jq .used "$RUNNER_TEMP/usage_after.json") - $(jq .used "$RUNNER_TEMP/usage_before.json") ))"
+          cp "$RUNNER_TEMP"/usage_*.json "$RUNNER_TEMP/demo-out/" 2>/dev/null || true
+
+      - name: Logs tail
+        if: always()
+        run: |
+          tail -n 60 "$RUNNER_TEMP/n8n.log" || true
+          tail -n 20 "$RUNNER_TEMP/ollama/serve.log" | cut -c1-300 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-${{ inputs.mode }}
+          path: |
+            ${{ runner.temp }}/demo-out/n8n-nodes-realdata-demo.mp4
+            ${{ runner.temp }}/demo-out/demo.webm
+            ${{ runner.temp }}/demo-out/shots/
+            ${{ runner.temp }}/demo-out/frames/
+            ${{ runner.temp }}/demo-out/*.txt
+            ${{ runner.temp }}/demo-out/*.json
+          retention-days: 1
