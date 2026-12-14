@@ -503,15 +503,35 @@ async function main() {
 			await caption('Save: n8n tests the key against GET /api/v1/usage (uses no lookups)');
 		}, 'realdata');
 		await caption('Open the saved credential again: n8n re-runs the credential test');
-		const edit = await firstVisible(
-			[
-				ndv().getByTestId('credential-edit-button'),
-				ndv().getByRole('combobox', { name: 'Select Credential' }).locator('xpath=following::button[1]'),
-			],
-			5000,
-		);
-		if (!edit) throw new Error('no credential edit button');
-		await human(edit);
+		const edit = await firstVisible([ndv().getByTestId('credential-edit-button')], 1500);
+		if (edit) {
+			await human(edit);
+		} else {
+			// The pencil icon sits at the right end of the credential row, aligned with the full width selects.
+			const cred = await ndv().getByRole('combobox', { name: 'Select Credential' }).boundingBox();
+			const res = await ndv().getByRole('combobox', { name: 'Select' }).first().boundingBox();
+			const resRow = await ndv().getByText('Resource', { exact: true }).first().boundingBox();
+			const right = Math.max(res ? res.x + res.width : 0, resRow ? 0 : 0);
+			const x = right > 0 ? right + 10 : cred.x + cred.width + 30;
+			const y = cred.y + cred.height / 2;
+			const what = await page.evaluate(([px, py]) => {
+				const out = [];
+				for (let dx = -20; dx <= 30; dx += 2) {
+					const el = document.elementFromPoint(px + dx, py);
+					if (el && (el.tagName === 'svg' || el.closest('button,[role=button],[class*="edit"],[data-test-id*="edit"]'))) {
+						const r = el.getBoundingClientRect();
+						return { x: r.x + r.width / 2, y: r.y + r.height / 2, tag: el.tagName, cls: String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className).slice(0, 60), dx };
+					}
+				}
+				return null;
+			}, [x, y]);
+			log(`edit icon probe: ${JSON.stringify(what)} (x ${x}, y ${y})`);
+			const cx = what ? what.x : x;
+			const cy = what ? what.y : y;
+			await page.mouse.move(cx, cy, { steps: 18 });
+			await sleep(300);
+			await page.mouse.click(cx, cy);
+		}
 		const modal = page.getByRole('dialog').filter({ has: page.getByRole('menuitem', { name: 'Connection' }) }).last();
 		await modal.waitFor({ state: 'visible', timeout: 10000 });
 		const good = modal.getByText(/tested successfully/i).first();
