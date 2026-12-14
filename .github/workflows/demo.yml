@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 60
     env:
       N8N_PORT: '5678'
-      N8N_USER_FOLDER: ${{ runner.temp }}/n8n-home
+      N8N_USER_FOLDER: /tmp/n8n-home
       N8N_DIAGNOSTICS_ENABLED: 'false'
       N8N_VERSION_NOTIFICATIONS_ENABLED: 'false'
       N8N_PERSONALIZATION_ENABLED: 'false'
