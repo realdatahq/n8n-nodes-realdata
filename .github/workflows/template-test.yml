@@ -1,0 +1,100 @@
+name: Test n8n template
+# Manual only. Imports the template in .github/templates into a fresh n8n, submits its form
+# with test inputs and checks the rows that reach the Google Sheets step. Uses only
+# PowerReviews (already bought on the demo key, so 0 lookups) and one unknown name.
+on:
+  workflow_dispatch:
+    inputs:
+      template:
+        description: 'Template file in .github/templates'
+        required: true
+        default: 'find-companies-using-technology-to-google-sheets.json'
+      n8n_version:
+        description: 'n8n version from npm'
+        required: false
+        default: latest
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      N8N_PORT: '5678'
+      N8N_USER_FOLDER: /tmp/n8n-home
+      N8N_DIAGNOSTICS_ENABLED: 'false'
+      N8N_VERSION_NOTIFICATIONS_ENABLED: 'false'
+      N8N_PERSONALIZATION_ENABLED: 'false'
+      N8N_TEMPLATES_ENABLED: 'false'
+      N8N_HIRING_BANNER_ENABLED: 'false'
+      N8N_SECURE_COOKIE: 'false'
+      OWNER_EMAIL: demo.owner@example.com
+      OWNER_PASSWORD: DemoOwner2026pass
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install n8n and Playwright
+        run: |
+          npm install -g "n8n@${{ inputs.n8n_version }}" --loglevel=error
+          n8n --version
+          mkdir -p "$RUNNER_TEMP/tt" && cp .github/template-test/run.mjs "$RUNNER_TEMP/tt/"
+          cd "$RUNNER_TEMP/tt" && npm init -y > /dev/null && npm install playwright@1.57.0 flatted@3.3.3 --loglevel=error
+          npx playwright install --with-deps chromium > /dev/null
+
+      - name: Start n8n and create the owner
+        run: |
+          mkdir -p "$N8N_USER_FOLDER"
+          (nohup n8n start > "$RUNNER_TEMP/n8n.log" 2>&1 &)
+          for i in $(seq 1 120); do curl -sf http://localhost:5678/healthz > /dev/null && break; sleep 2; done
+          for i in $(seq 1 150); do
+            ui=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5678/signin); st=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5678/rest/settings)
+            [ "$ui" = "200" ] && [ "$st" = "200" ] && break; sleep 2
+          done
+          echo "ui=$ui settings=$st after $i tries"
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:5678/rest/owner/setup \
+              -H 'Content-Type: application/json' \
+              -d "{\"email\":\"$OWNER_EMAIL\",\"firstName\":\"Demo\",\"lastName\":\"Owner\",\"password\":\"$OWNER_PASSWORD\"}")
+            echo "owner setup: $code"; [ "$code" = "200" ] && break; sleep 2
+          done
+
+      - name: Lookups before (numbers only)
+        env:
+          K: ${{ secrets.REALDATA_DEMO_KEY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          curl -s -H "x-api-key: $K" https://realdatahq.com/api/v1/usage | jq -c '{used, remaining}' | tee "$RUNNER_TEMP/out/usage_before.json"
+
+      - name: Import, run and check the template
+        env:
+          RD_KEY: ${{ secrets.REALDATA_DEMO_KEY }}
+          TEMPLATE: ${{ github.workspace }}/.github/templates/${{ inputs.template }}
+          OUT_DIR: ${{ runner.temp }}/out
+        run: cd "$RUNNER_TEMP/tt" && node run.mjs 2>&1 | tee "$RUNNER_TEMP/out/test-log.txt"; exit ${PIPESTATUS[0]}
+
+      - name: Lookups after (numbers only)
+        if: always()
+        env:
+          K: ${{ secrets.REALDATA_DEMO_KEY }}
+        run: |
+          curl -s -H "x-api-key: $K" https://realdatahq.com/api/v1/usage | jq -c '{used, remaining}' | tee "$RUNNER_TEMP/out/usage_after.json"
+          d=$(( $(jq .used "$RUNNER_TEMP/out/usage_after.json") - $(jq .used "$RUNNER_TEMP/out/usage_before.json") ))
+          echo "lookups used during run: $d" | tee "$RUNNER_TEMP/out/usage_delta.txt"
+          [ "$d" = "0" ] || { echo "::error::lookups were used"; exit 1; }
+
+      - name: n8n log tail
+        if: always()
+        run: tail -n 40 "$RUNNER_TEMP/n8n.log" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: template-test
+          path: ${{ runner.temp }}/out/
+          retention-days: 1

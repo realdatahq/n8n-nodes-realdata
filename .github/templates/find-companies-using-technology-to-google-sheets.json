@@ -1,0 +1,703 @@
+{
+  "name": "Find companies using any technology and save qualified leads to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Find companies using any technology and save qualified leads to Google Sheets\n\nType a technology such as Klaviyo into a form and get the companies whose websites use it, filtered and saved to Google Sheets.\n\n### How it works\n1. The form asks for a technology, optional countries, whether a contact email is required and a row limit.\n2. Real Data returns a signed link to the company list for that technology. The workflow downloads and reads the CSV.\n3. Rows are filtered by country and contact email, sorted by site rank (best ranked first) and cut to your row limit.\n4. Clean columns (domain, rank, country, contact email, other tools, list date) are appended to your sheet.\n5. The last page shows the rows saved and lookups used, or a clear message for an unknown technology or a key with no lookups left.\n\n### Setup\n1. Get a Real Data API key at realdatahq.com/tech-stack-api. Keys come with a pack, from $3 for 1,000 lookups.\n2. Open **Get company list link** and create a Header Auth credential. Name: `x-api-key`. Value: your key.\n3. Connect your Google account in **Append leads to your sheet**.\n4. In **Settings**, paste your Google Sheet URL and tab name. An empty tab works: headers are added on the first run.\n5. Publish the workflow and open its form URL.\n\n**Cost:** 1 lookup per row in the list, never more than 1,000 lookups for one list on one key. The same list again costs nothing until the data refreshes. Filters run inside n8n, so they do not change the cost.\n\n### Customization\nEdit the filters or columns in **Filter, sort and keep top rows**, or swap Google Sheets for Airtable or your CRM.",
+        "height": 1180,
+        "width": 560
+      },
+      "id": "f48f3d59-678e-590c-b92d-49303337dddf",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Form and settings\nThe form collects the technology and your filters. **Settings** holds your Google Sheet URL, tab name and the default row limit.",
+        "height": 460,
+        "width": 480,
+        "color": 7
+      },
+      "id": "16c0c19c-1955-5564-8ed0-22afcfb67dc6",
+      "name": "Section form and settings",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Get the list\nAsks Real Data for the company list. An unknown technology or a key without lookups ends on a clear form page instead of an error.",
+        "height": 1180,
+        "width": 660,
+        "color": 7
+      },
+      "id": "0051066e-b893-5092-9289-c2303ee496df",
+      "name": "Section get the list",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        460,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Filter and rank\nDownloads the CSV, keeps rows that match your countries and email choice, sorts them by rank and keeps your row limit.",
+        "height": 460,
+        "width": 700,
+        "color": 7
+      },
+      "id": "67705e1b-bd9b-56aa-bef7-b4b422f224c2",
+      "name": "Section filter and rank",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Save and report\nAppends one row per company to your sheet, then shows how many rows were saved and the lookups used.",
+        "height": 700,
+        "width": 1140,
+        "color": 7
+      },
+      "id": "483da6e7-9175-512a-b1a4-7dd1f377aef1",
+      "name": "Section save and report",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Find companies using a technology",
+        "formDescription": "Get the companies whose websites use a technology and save the best matches to your Google Sheet.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Technology",
+              "placeholder": "Klaviyo",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Countries",
+              "placeholder": "US, GB, DE (leave empty for all countries)"
+            },
+            {
+              "fieldLabel": "Only with contact email",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "No"
+                  },
+                  {
+                    "option": "Yes"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Max rows",
+              "fieldType": "number",
+              "placeholder": "100"
+            }
+          ]
+        },
+        "options": {
+          "path": "find-companies-by-technology",
+          "buttonLabel": "Find companies"
+        }
+      },
+      "id": "b5e0b8cc-7897-5765-8df0-cc49a5b7ffff",
+      "name": "Ask for a technology",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        40,
+        0
+      ],
+      "webhookId": "30f69cef-3307-5eaf-a19a-4735d1812186"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6fc14d49-18b0-5032-b69e-5c59768cd166",
+              "name": "googleSheetUrl",
+              "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit",
+              "type": "string"
+            },
+            {
+              "id": "9e60f004-a6da-5e98-9d74-fc013f0d2c88",
+              "name": "sheetName",
+              "value": "Leads",
+              "type": "string"
+            },
+            {
+              "id": "cc8a45eb-a1ef-5e2c-aab2-06ce254f3fa9",
+              "name": "defaultMaxRows",
+              "value": 100,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dfbb4f5b-6193-58d7-93d1-fd392f23af19",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://realdatahq.com/api/lists/key",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "tech",
+              "value": "={{ $('Ask for a technology').first().json['Technology'].trim() }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "a4d6175d-d82c-5f0f-a86b-4fd43f28eb4b",
+      "name": "Get company list link",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "24532948-848e-59f0-a109-6a77de20f4d5",
+                    "leftValue": "={{ $json.statusCode }}",
+                    "rightValue": 200,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "faf77524-ad00-58f0-8bd9-18916821cc6c",
+                    "leftValue": "={{ $json.body.url }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "List ready"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5479faa3-c13b-5264-8182-d7a43d2403ca",
+                    "leftValue": "={{ $json.body?.error?.code }}",
+                    "rightValue": "unknown_list",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "8e53c6ad-7783-52dc-b2ef-8f466e926f67",
+                    "leftValue": "={{ $json.statusCode }}",
+                    "rightValue": 404,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Unknown technology"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9a672dd7-c2d9-5836-9fb9-3d18d7832c5e",
+                    "leftValue": "={{ $json.statusCode }}",
+                    "rightValue": 429,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "No lookups left"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Other error"
+        }
+      },
+      "id": "9c1c3f6f-c44c-5d03-a0c2-fbfb0b2af3e4",
+      "name": "Check the API answer",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        740,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Technology not found",
+        "completionMessage": "=We have no company list for \"{{ $('Ask for a technology').first().json['Technology'] }}\".\n\nCheck the spelling or pick a technology at https://realdatahq.com/companies-using and submit the form again. No lookups were used.",
+        "options": {}
+      },
+      "id": "035c8ac6-b8b5-55ad-b8fa-dd5789ec848d",
+      "name": "Show unknown technology",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        960,
+        260
+      ],
+      "webhookId": "84dd4d09-bc46-584f-83fd-0f70d567f271"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "No lookups left",
+        "completionMessage": "=Your Real Data key does not have enough lookups for this list.\n\n{{ $json.body?.error?.message || '' }}\n\nBuy a lookup pack at https://realdatahq.com/tech-stack-api#packs, then submit the form again.",
+        "options": {}
+      },
+      "id": "c1226620-7f83-5461-b632-df6e57557bd0",
+      "name": "Show how to buy lookups",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        960,
+        460
+      ],
+      "webhookId": "793c9d9b-52ab-57bd-a8e9-12d4c5fb3c3c"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Something went wrong",
+        "completionMessage": "=Real Data answered with status {{ $json.statusCode }}: {{ $json.body?.error?.message || $json.statusMessage || 'no message' }}\n\nCheck the Header Auth credential in Get company list link (name x-api-key, value your key) and try again.",
+        "options": {}
+      },
+      "id": "56c4d2d4-9909-570c-be60-1bc529b1085a",
+      "name": "Show other API error",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        960,
+        660
+      ],
+      "webhookId": "8bc45062-5f07-5353-b111-40d01c459829"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.body.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "f6e250c4-2e32-5a7a-afa3-4bd3cf61c298",
+      "name": "Download the CSV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "de602b16-53f3-52ff-a648-73107172b811",
+      "name": "Read CSV rows",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1420,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reads the form answers and every CSV row, then keeps the rows you asked for.\nconst form = $('Ask for a technology').first().json;\nconst settings = $('Settings').first().json;\nconst list = $('Get company list link').first().json.body;\n\nconst countries = String(form['Countries'] || '')\n  .split(',')\n  .map((c) => c.trim().toUpperCase())\n  .filter(Boolean);\nconst onlyWithEmail = String(form['Only with contact email'] || '').toLowerCase() === 'yes';\nlet maxRows = parseInt(form['Max rows'], 10);\nif (!maxRows || maxRows < 1) maxRows = Number(settings.defaultMaxRows) || 100;\n\n// Rows without a rank go last.\nconst rankOf = (row) => {\n  const n = Number(row.rank);\n  return row.rank !== '' && row.rank != null && Number.isFinite(n) && n > 0 ? n : Number.MAX_SAFE_INTEGER;\n};\n\nconst rows = $input.all().map((item) => item.json).filter((row) => row.domain);\nconst matched = rows.filter((row) => {\n  const country = String(row.country_guess || '').trim().toUpperCase();\n  if (countries.length && !countries.includes(country)) return false;\n  if (onlyWithEmail && !String(row.contact_email || '').includes('@')) return false;\n  return true;\n});\nmatched.sort((a, b) => rankOf(a) - rankOf(b));\n\nconst leads = matched.slice(0, maxRows).map((row) => ({\n  domain: row.domain,\n  rank: rankOf(row) === Number.MAX_SAFE_INTEGER ? '' : rankOf(row),\n  country: String(row.country_guess || '').trim().toUpperCase(),\n  contact_email: row.contact_email || '',\n  other_tools: row.related_technologies || '',\n  list_date: row.source_date || list.date || '',\n}));\n\nreturn [{ json: { technology: list.tech || form['Technology'], listRows: rows.length, matched: matched.length, leads } }];\n"
+      },
+      "id": "be1049e9-7eb0-5677-8a38-62a2b9ee9842",
+      "name": "Filter, sort and keep top rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "37405c5a-4348-5116-b04c-0739f387dc1a",
+              "leftValue": "={{ $json.leads.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e57ac1dc-a9ff-53e7-8109-bac60d463cc1",
+      "name": "Any companies matched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "leads",
+        "options": {}
+      },
+      "id": "6f9dbf09-7a0c-59a4-985d-dad39ec97eab",
+      "name": "One item per company",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1420,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.googleSheetUrl }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "0e0bb551-f074-50d4-bb2e-e37b3f066a0a",
+      "name": "Append leads to your sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1640,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToSummarize": {
+          "values": [
+            {
+              "aggregation": "count",
+              "field": "domain"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3f8fea0-9f2a-5715-8fdf-3c46d870dcc9",
+      "name": "Count saved rows",
+      "type": "n8n-nodes-base.summarize",
+      "typeVersion": 1.1,
+      "position": [
+        1860,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Leads saved",
+        "completionMessage": "=Saved {{ $json.count_domain }} companies using {{ $('Filter, sort and keep top rows').first().json.technology }} to your sheet.\n\n{{ $('Filter, sort and keep top rows').first().json.matched }} of {{ $('Filter, sort and keep top rows').first().json.listRows }} companies in the list matched your filters.\n\nLookups used for this list: {{ $('Get company list link').first().json.body.charged }}. Your key has used {{ $('Get company list link').first().json.body.usage.used }} lookups and has {{ $('Get company list link').first().json.body.usage.remaining }} left.",
+        "options": {}
+      },
+      "id": "90e8ae39-8ade-5e0f-9e8c-0954c037766d",
+      "name": "Show saved rows",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        2080,
+        380
+      ],
+      "webhookId": "ad853801-7695-58e7-b8ae-9590b4e74c19"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "No companies matched",
+        "completionMessage": "=The {{ $json.technology }} list has {{ $json.listRows }} companies, but none matched your countries and email choice. Try fewer filters.\n\nLookups used for this list: {{ $('Get company list link').first().json.body.charged }}. Your key has {{ $('Get company list link').first().json.body.usage.remaining }} lookups left.",
+        "options": {}
+      },
+      "id": "0b6ec413-0c7f-5e4a-9908-9783d3726746",
+      "name": "Show no matches",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        1420,
+        620
+      ],
+      "webhookId": "e5facd3f-dafc-548a-a7ff-dad3567e97f1"
+    }
+  ],
+  "connections": {
+    "Ask for a technology": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Get company list link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get company list link": {
+      "main": [
+        [
+          {
+            "node": "Check the API answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the API answer": {
+      "main": [
+        [
+          {
+            "node": "Download the CSV",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show unknown technology",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show how to buy lookups",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show other API error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download the CSV": {
+      "main": [
+        [
+          {
+            "node": "Read CSV rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CSV rows": {
+      "main": [
+        [
+          {
+            "node": "Filter, sort and keep top rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter, sort and keep top rows": {
+      "main": [
+        [
+          {
+            "node": "Any companies matched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any companies matched?": {
+      "main": [
+        [
+          {
+            "node": "One item per company",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show no matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per company": {
+      "main": [
+        [
+          {
+            "node": "Append leads to your sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append leads to your sheet": {
+      "main": [
+        [
+          {
+            "node": "Count saved rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count saved rows": {
+      "main": [
+        [
+          {
+            "node": "Show saved rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
