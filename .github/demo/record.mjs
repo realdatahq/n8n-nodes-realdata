@@ -152,16 +152,28 @@ async function dismissPopups() {
 	}
 }
 
-const ndv = () => page.getByTestId('ndv');
+const ndv = () =>
+	page
+		.getByTestId('ndv')
+		.or(page.getByRole('dialog').filter({ has: page.getByRole('tab', { name: 'Parameters' }) }))
+		.first();
 
 async function closeNdv() {
 	const btn = await firstVisible(
-		[page.getByTestId('ndv-close-button'), page.getByTestId('back-to-canvas')],
+		[
+			page.getByTestId('ndv-close-button'),
+			page.getByTestId('back-to-canvas'),
+			ndv().getByRole('link', { name: 'Docs' }).locator('xpath=following::button[1]'),
+		],
 		3000,
 	);
-	if (btn) await human(btn);
-	else await page.keyboard.press('Escape');
+	if (btn) await human(btn).catch(() => {});
+	if (await ndv().isVisible().catch(() => false)) await page.keyboard.press('Escape');
 	await ndv().waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
+	if (await ndv().isVisible().catch(() => false)) {
+		await page.keyboard.press('Escape');
+		await ndv().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+	}
 	await sleep(600);
 }
 
@@ -202,6 +214,50 @@ async function pickAction(actionText) {
 
 // Creates a credential from the NDV credential slot. fill(modal) fills the fields.
 async function createCredentialFromNdv(fill, label) {
+	const connect = ndv().getByRole('button', { name: /^Connect to / }).first();
+	if (await connect.isVisible().catch(() => false)) {
+		await human(connect);
+		await sleep(1200);
+	} else {
+		await openCredentialSlot();
+	}
+	const modal = page
+		.getByTestId('editCredential-modal')
+		.or(page.getByRole('dialog').filter({ hasNot: page.getByRole('tab', { name: 'Parameters' }) }).filter({ hasText: /Save|Connection/ }))
+		.last();
+	await modal.waitFor({ state: 'visible', timeout: 10000 });
+	await sleep(1500);
+	await dump(await shot(`${label}-modal-open`));
+	await fill(modal);
+	await sleep(800);
+	const save = await firstVisible(
+		[page.getByTestId('credential-save-button'), modal.getByRole('button', { name: 'Save', exact: true })],
+		5000,
+	);
+	if (!save) throw new Error('no save button');
+	await human(save);
+	const ok = await modal
+		.getByText(/tested successfully/i)
+		.first()
+		.waitFor({ state: 'visible', timeout: 30000 })
+		.then(() => true)
+		.catch(() => false);
+	log(`credential ${label} test success banner: ${ok}`);
+	await sleep(3500);
+	await dump(await shot(`${label}-credential-tested`));
+	if (!ok) failures.push(`credential ${label}: no success banner`);
+	const close = await firstVisible(
+		[modal.locator('.el-dialog__headerbtn'), modal.getByRole('button', { name: /close/i })],
+		2000,
+	);
+	if (close) await human(close).catch(() => {});
+	if (await modal.isVisible().catch(() => false)) await page.keyboard.press('Escape');
+	await modal.waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
+	await sleep(1200);
+	await dump(await shot(`${label}-after-credential`));
+}
+
+async function openCredentialSlot() {
 	const slot = ndv().getByTestId('node-credentials-slot').first();
 	await slot.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
 	const setupManually = slot.getByTestId('setup-manually-link');
@@ -225,58 +281,21 @@ async function createCredentialFromNdv(fill, label) {
 		if (!createNew) throw new Error('no create new credential option');
 		await human(createNew);
 	}
-	const modal = page.getByTestId('editCredential-modal');
-	await modal.waitFor({ state: 'visible', timeout: 10000 });
-	await sleep(1500);
-	await shot(`${label}-modal-open`);
-	await fill(modal);
-	await sleep(800);
-	const save = modal.getByTestId('credential-save-button').or(page.getByTestId('credential-save-button')).first();
-	await human(save);
-	const ok = await modal
-		.getByText(/tested successfully/i)
-		.first()
-		.waitFor({ state: 'visible', timeout: 30000 })
-		.then(() => true)
-		.catch(() => false);
-	log(`credential ${label} test success banner: ${ok}`);
-	if (ok) await modal.getByText(/tested successfully/i).first().scrollIntoViewIfNeeded().catch(() => {});
-	await sleep(3500);
-	await shot(`${label}-credential-tested`);
-	if (!ok) failures.push(`credential ${label}: no success banner`);
-	// Close the credential modal.
-	const dialog = page.getByRole('dialog').filter({ has: modal });
-	const close = await firstVisible(
-		[dialog.locator('.el-dialog__headerbtn'), dialog.getByRole('button', { name: /close/i })],
-		3000,
-	);
-	if (close) await human(close);
-	else await page.keyboard.press('Escape');
-	await modal.waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
-	await sleep(1200);
 }
 
 async function executeInNdv(label, waitMs = 60000) {
-	const btn = ndv().getByTestId('node-execute-button').first();
+	const btn = ndv().getByTestId('node-execute-button').or(ndv().getByRole('button', { name: 'Execute step' })).first();
 	await human(btn);
-	const out = ndv().getByTestId('output-panel');
-	const done = await firstVisible(
-		[
-			out.getByTestId('node-run-info'),
-			out.getByTestId('ndv-data-container'),
-			ndv().getByTestId('node-error-message'),
-			out.getByText(/No output data/i),
-		],
-		waitMs,
-	);
-	log(`execute ${label}: ${done ? 'output shown' : 'no output seen'}`);
-	{
-		const err = await ndv().getByTestId('node-error-message').first().isVisible().catch(() => false);
-		if (err) {
-			const t = (await ndv().getByTestId('node-error-message').first().innerText().catch(() => '')).slice(0, 200);
-			log(`execute ${label}: error shown: ${t}`);
-			failures.push(`execute ${label}: node error`);
-		}
+	const out = ndv().getByTestId('output-panel').or(ndv().getByText('Output', { exact: true }).locator('xpath=..')).first();
+	const empty = ndv().getByRole('heading', { name: 'No output data' });
+	const t = Date.now();
+	await empty.waitFor({ state: 'hidden', timeout: waitMs }).catch(() => {});
+	await sleep(1500);
+	log(`execute ${label}: output after ${((Date.now() - t) / 1000).toFixed(1)}s`);
+	const errVis = await ndv().getByText(/Problem in node|Authorization failed|Forbidden|invalid_api_key|error/i).first().isVisible().catch(() => false);
+	if (errVis) {
+		log(`execute ${label}: error text visible`);
+		failures.push(`execute ${label}: error shown`);
 	}
 	await sleep(2500);
 	await shot(`${label}-output`);
@@ -294,7 +313,10 @@ async function executeInNdv(label, waitMs = 60000) {
 }
 
 async function fillParam(name, value) {
-	const input = ndv().getByTestId(`parameter-input-${name}`).locator('input, textarea').first();
+	const input = ndv()
+		.getByRole('textbox', { name: `Parameter: "${name}"` })
+		.or(ndv().getByTestId(`parameter-input-${name}`).locator('input, textarea'))
+		.first();
 	await typeInto(input, value);
 	await page.keyboard.press('Tab').catch(() => {});
 	await sleep(700);
@@ -471,7 +493,7 @@ async function main() {
 	await step('create Real Data API credential', async () => {
 		await caption('Set up a new "Real Data API" credential (the key field is masked)');
 		await createCredentialFromNdv(async (modal) => {
-			const input = modal.getByTestId('parameter-input-apiKey').locator('input').first();
+			const input = modal.getByTestId('parameter-input-apiKey').locator('input').or(modal.locator('input[type="password"]')).first();
 			await input.waitFor({ state: 'visible' });
 			const type = await input.getAttribute('type');
 			log(`apiKey input type: ${type}`);
@@ -507,12 +529,12 @@ async function main() {
 		await caption('Tech Stack > Get Changes: sites that removed a technology (limit 3)');
 		await addRealDataNode('Get tech stack changes');
 		await fillParam('tech', process.env.CHANGES_TECH || 'HubSpot');
-		const limit = ndv().getByTestId('parameter-input-limit').locator('input').first();
+		const limit = ndv().getByTestId('parameter-input-limit').locator('input').or(ndv().getByRole('spinbutton')).first();
 		await typeInto(limit, '3');
 		await page.keyboard.press('Tab');
 		await sleep(800);
 		await caption('Additional fields > Confidence: Any (also changes seen on a single check)');
-		const add = ndv().getByTestId('collection-parameter-add').first();
+		const add = ndv().getByTestId('collection-parameter-add').or(ndv().getByText('Add Field', { exact: true })).first();
 		await human(add);
 		await sleep(800);
 		const confOpt = await firstVisible(
@@ -526,7 +548,7 @@ async function main() {
 		if (!confOpt) throw new Error('no Confidence option');
 		await human(confOpt);
 		await sleep(1000);
-		const conf = ndv().getByTestId('parameter-input-confidence').first();
+		const conf = ndv().getByTestId('parameter-input-confidence').or(ndv().getByText('Confidence', { exact: true }).locator('xpath=following::input[1]')).first();
 		await human(conf);
 		await sleep(700);
 		const anyOpt = page.locator('.el-popper[aria-hidden="false"]').getByText('Any', { exact: true }).first();
@@ -579,13 +601,13 @@ async function main() {
 		await ndv().waitFor({ state: 'visible', timeout: 10000 });
 		await sleep(1000);
 		await createCredentialFromNdv(async (modal) => {
-			const input = modal.getByTestId('parameter-input-baseUrl').locator('input').first();
+			const input = modal.getByTestId('parameter-input-baseUrl').locator('input').or(modal.getByRole('textbox', { name: /baseUrl|Base URL/i })).first();
 			await input.waitFor({ state: 'visible' });
 			const v = await input.inputValue();
 			if (v !== 'http://localhost:11434') await typeInto(input, 'http://localhost:11434', 30);
 			await sleep(800);
 		}, 'ollama');
-		const model = ndv().getByTestId('parameter-input-model').first();
+		const model = ndv().getByTestId('parameter-input-model').or(ndv().getByText('Model', { exact: true }).locator('xpath=following::input[1]')).first();
 		await human(model);
 		await sleep(1500);
 		const opt = page.locator('.el-popper[aria-hidden="false"]').getByText(MODEL, { exact: true }).first();
@@ -606,10 +628,10 @@ async function main() {
 		if (await action.isVisible().catch(() => false)) await pickAction('Look up the tech stack of a domain');
 		await ndv().waitFor({ state: 'visible', timeout: 10000 });
 		await sleep(1500);
-		const domain = ndv().getByTestId('parameter-input-domain').first();
+		const domain = ndv().getByTestId('parameter-input-domain').or(ndv().getByRole('textbox', { name: 'Parameter: "domain"' })).first();
 		await human(domain, 'hover');
 		await sleep(500);
-		const fromAi = ndv().getByTestId('from-ai-override-button').first();
+		const fromAi = ndv().getByTestId('from-ai-override-button').or(ndv().getByRole('button', { name: /model define|defined automatically|from ai/i })).first();
 		await human(fromAi);
 		await sleep(2500);
 		await shot('tool-ndv');
