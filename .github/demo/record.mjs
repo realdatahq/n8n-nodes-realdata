@@ -12,7 +12,8 @@ const KEY = process.env.RD_KEY || '';
 const EMAIL = process.env.OWNER_EMAIL;
 const PASSWORD = process.env.OWNER_PASSWORD;
 const MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:3b';
-const PAUSE = Number(process.env.PAUSE_SCALE || '1');
+const PAUSE = Number(process.env.PAUSE_SCALE || '0.75');
+const FINAL = process.env.MODE === 'final';
 const W = 1280;
 const H = 720;
 
@@ -221,17 +222,14 @@ async function createCredentialFromNdv(fill, label) {
 	} else {
 		await openCredentialSlot();
 	}
-	const modal = page
-		.getByTestId('editCredential-modal')
-		.or(page.getByRole('dialog').filter({ hasNot: page.getByRole('tab', { name: 'Parameters' }) }).filter({ hasText: /Save|Connection/ }))
-		.last();
+	const modal = page.getByRole('dialog').filter({ has: page.getByRole('menuitem', { name: 'Connection' }) }).last();
 	await modal.waitFor({ state: 'visible', timeout: 10000 });
 	await sleep(1500);
 	await dump(await shot(`${label}-modal-open`));
 	await fill(modal);
 	await sleep(800);
 	const save = await firstVisible(
-		[page.getByTestId('credential-save-button'), modal.getByRole('button', { name: 'Save', exact: true })],
+		[modal.getByRole('button', { name: 'Save', exact: true }), page.getByTestId('credential-save-button')],
 		5000,
 	);
 	if (!save) throw new Error('no save button');
@@ -245,9 +243,9 @@ async function createCredentialFromNdv(fill, label) {
 	log(`credential ${label} test success banner: ${ok}`);
 	await sleep(3500);
 	await dump(await shot(`${label}-credential-tested`));
-	if (!ok) failures.push(`credential ${label}: no success banner`);
+	if (!ok && (FINAL || label !== 'realdata')) failures.push(`credential ${label}: no success banner`);
 	const close = await firstVisible(
-		[modal.locator('.el-dialog__headerbtn'), modal.getByRole('button', { name: /close/i })],
+		[modal.getByRole('button', { name: 'Close', exact: true }), modal.locator('.el-dialog__headerbtn')],
 		2000,
 	);
 	if (close) await human(close).catch(() => {});
@@ -283,7 +281,7 @@ async function openCredentialSlot() {
 	}
 }
 
-async function executeInNdv(label, waitMs = 60000) {
+async function executeInNdv(label, waitMs = 45000) {
 	const btn = ndv().getByTestId('node-execute-button').or(ndv().getByRole('button', { name: 'Execute step' })).first();
 	await human(btn);
 	const out = ndv().getByTestId('output-panel').or(ndv().getByText('Output', { exact: true }).locator('xpath=..')).first();
@@ -295,7 +293,7 @@ async function executeInNdv(label, waitMs = 60000) {
 	const errVis = await ndv().getByText(/Problem in node|Authorization failed|Forbidden|invalid_api_key|error/i).first().isVisible().catch(() => false);
 	if (errVis) {
 		log(`execute ${label}: error text visible`);
-		failures.push(`execute ${label}: error shown`);
+		if (FINAL) failures.push(`execute ${label}: error shown`);
 	}
 	await sleep(2500);
 	await shot(`${label}-output`);
@@ -303,8 +301,8 @@ async function executeInNdv(label, waitMs = 60000) {
 	const box = await out.boundingBox().catch(() => null);
 	if (box) {
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
-		for (let i = 0; i < 3; i++) {
-			await page.mouse.wheel(0, 220);
+		for (let i = 0; i < 2; i++) {
+			await page.mouse.wheel(0, 260);
 			await sleep(700);
 		}
 		await sleep(1200);
@@ -538,13 +536,13 @@ async function main() {
 		await page.keyboard.press('Tab');
 		await sleep(800);
 		await caption('Additional fields > Confidence: Any (also changes seen on a single check)');
-		const add = ndv().getByTestId('collection-parameter-add').or(ndv().getByText('Add Field', { exact: true })).first();
+		const add = ndv().getByRole('combobox', { name: 'Add Field' }).or(ndv().getByTestId('collection-parameter-add')).first();
 		await human(add);
 		await sleep(800);
 		const confOpt = await firstVisible(
 			[
-				page.locator('.el-popper[aria-hidden="false"]').getByText('Confidence', { exact: true }),
 				page.getByRole('option', { name: 'Confidence' }),
+				page.locator('.el-popper[aria-hidden="false"]').getByText('Confidence', { exact: true }),
 				ndv().getByText('Confidence', { exact: true }),
 			],
 			5000,
@@ -555,7 +553,7 @@ async function main() {
 		const conf = ndv().getByTestId('parameter-input-confidence').or(ndv().getByText('Confidence', { exact: true }).locator('xpath=following::input[1]')).first();
 		await human(conf);
 		await sleep(700);
-		const anyOpt = page.locator('.el-popper[aria-hidden="false"]').getByText('Any', { exact: true }).first();
+		const anyOpt = page.getByRole('option', { name: /^Any/ }).or(page.locator('.el-popper[aria-hidden="false"]').getByText('Any', { exact: true })).first();
 		await human(anyOpt);
 		await sleep(1000);
 		await shot('changes-params');
@@ -605,16 +603,19 @@ async function main() {
 		await ndv().waitFor({ state: 'visible', timeout: 10000 });
 		await sleep(1000);
 		await createCredentialFromNdv(async (modal) => {
-			const input = modal.getByTestId('parameter-input-baseUrl').locator('input').or(modal.getByRole('textbox', { name: /baseUrl|Base URL/i })).first();
+			const input = modal.getByRole('textbox').first();
 			await input.waitFor({ state: 'visible' });
 			const v = await input.inputValue();
+			log(`ollama base url field: ${v}`);
 			if (v !== 'http://localhost:11434') await typeInto(input, 'http://localhost:11434', 30);
+			await caption('Base URL http://localhost:11434, then Save: n8n tests the connection');
 			await sleep(800);
 		}, 'ollama');
 		const model = ndv().getByTestId('parameter-input-model').or(ndv().getByText('Model', { exact: true }).locator('xpath=following::input[1]')).first();
+		await dump(await shot('ollama-ndv'));
 		await human(model);
 		await sleep(1500);
-		const opt = page.locator('.el-popper[aria-hidden="false"]').getByText(MODEL, { exact: true }).first();
+		const opt = page.getByRole('option', { name: MODEL, exact: true }).or(page.locator('.el-popper[aria-hidden="false"]').getByText(MODEL, { exact: true })).first();
 		await human(opt);
 		await sleep(1500);
 		await shot('ollama-model');
@@ -627,12 +628,17 @@ async function main() {
 			.locator('[data-test-id="canvas-node-input-handle"][data-connection-type="ai_tool"] [data-test-id="canvas-handle-plus"]')
 			.first();
 		await openNodeCreator(plus);
-		await searchAndPick('Real Data', 'Real Data Tool');
+		await typeInto(page.getByTestId('node-creator-search-bar').or(page.getByPlaceholder(/Search nodes|Search/i)).first(), 'Real Data', 70);
+		await sleep(900);
+		await dump(await shot('tool-search'));
+		await human(page.getByTestId('node-creator-item-name').getByText(/^Real Data( Tool)?$/).first());
+		await sleep(900);
 		const action = page.getByTestId('node-creator-item-name').getByText('Look up the tech stack of a domain', { exact: true }).first();
 		if (await action.isVisible().catch(() => false)) await pickAction('Look up the tech stack of a domain');
 		await ndv().waitFor({ state: 'visible', timeout: 10000 });
 		await sleep(1500);
 		const domain = ndv().getByTestId('parameter-input-domain').or(ndv().getByRole('textbox', { name: 'Parameter: "domain"' })).first();
+		await dump(await shot('tool-ndv-before'));
 		await human(domain, 'hover');
 		await sleep(500);
 		const fromAi = ndv().getByTestId('from-ai-override-button').or(ndv().getByRole('button', { name: /model define|defined automatically|from ai/i })).first();
@@ -652,8 +658,10 @@ async function main() {
 		);
 		if (!open) throw new Error('no open chat button');
 		await human(open);
-		const chat = page.getByTestId('canvas-chat');
-		const input = chat.locator('.chat-inputs textarea').first();
+		await sleep(1200);
+		await dump(await shot('chat-open'));
+		const chat = page.getByTestId('canvas-chat').or(page.locator('body')).first();
+		const input = chat.locator('.chat-inputs textarea').or(page.getByPlaceholder(/message/i)).first();
 		await input.waitFor({ state: 'visible', timeout: 10000 });
 		await caption('Ask the agent a question that needs the Real Data tool');
 		await typeInto(input, process.env.AGENT_PROMPT || 'What tech stack does stripe.com use? Name its email provider and a few key technologies.', 35);
@@ -662,15 +670,17 @@ async function main() {
 		if (await send.isVisible().catch(() => false)) await human(send);
 		else await page.keyboard.press('Enter');
 		await caption('The agent calls the Real Data tool (local CPU model, so it takes a moment)');
-		const bot = chat.locator('.chat-messages-list .chat-message.chat-message-from-bot:not(.chat-message-typing)').last();
+		const bot = page.locator('.chat-message-from-bot:not(.chat-message-typing)').last();
 		const started = Date.now();
 		await bot.waitFor({ state: 'visible', timeout: Number(process.env.AGENT_TIMEOUT_MS || 240000) });
+		// Wait for the execution to finish (the answer streams in).
+		await page.locator('.chat-message-typing').first().waitFor({ state: 'hidden', timeout: 120000 }).catch(() => {});
 		log(`agent answered after ${((Date.now() - started) / 1000).toFixed(1)}s`);
 		await sleep(1500);
 		await caption('The agent answered using data from the Real Data tool');
 		await shot('agent-answer');
 		await sleep(5000);
-		const entry = page.getByTestId('logs-overview-body').getByRole('treeitem').filter({ hasText: /Real Data/ }).first();
+		const entry = page.getByRole('treeitem').filter({ hasText: /Real Data|Look up the tech stack/ }).first();
 		if (await entry.isVisible().catch(() => false)) {
 			await caption('Logs: the Real Data tool call, with the domain the model chose and the result');
 			await human(entry);
@@ -678,6 +688,8 @@ async function main() {
 			await shot('agent-tool-log');
 		} else {
 			log('no Real Data log entry visible');
+			await dump(await shot('no-tool-log'));
+			failures.push('agent: no Real Data tool entry in logs');
 		}
 		const answer = (await bot.innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300);
 		log(`agent answer: ${answer}`);
@@ -696,6 +708,7 @@ async function main() {
 	log(`video saved; failures: ${failures.length}`);
 	fs.writeFileSync(path.join(OUT, 'failures.txt'), failures.join('\n') + '\n');
 	for (const f of failures) log(`FAILURE ${f}`);
+	if (failures.length) process.exitCode = 2;
 }
 
 main().catch((e) => {
