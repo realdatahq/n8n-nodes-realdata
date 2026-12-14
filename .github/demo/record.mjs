@@ -294,18 +294,30 @@ async function main() {
 	// Sign in once, outside the recording, and carry the session into the recorded context.
 	const pre = await browser.newContext({ baseURL: BASE, viewport: { width: W, height: H } });
 	const prePage = await pre.newPage();
-	const login = await pre.request.post('/rest/login', {
-		data: { emailOrLdapLoginId: EMAIL, password: PASSWORD },
-	});
-	log(`api login: ${login.status()}`);
-	if (!login.ok()) {
-		await prePage.goto('/signin');
-		await prePage.waitForTimeout(3000);
-		await prePage.screenshot({ path: path.join(OUT, 'shots', '00-signin.png') });
-		await prePage.locator('input[type="email"], input[name="email"], input[name="emailOrLdapLoginId"]').first().fill(EMAIL);
-		await prePage.locator('input[type="password"]').first().fill(PASSWORD);
-		await prePage.getByRole('button', { name: /sign in/i }).first().click();
-		await prePage.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 30000 });
+	await prePage.goto('/');
+	await prePage.waitForTimeout(4000);
+	if (await prePage.getByText('Set up owner account').isVisible().catch(() => false)) {
+		log('owner setup form shown; filling it (outside the recording)');
+		await prePage.getByLabel('Email').fill(EMAIL);
+		await prePage.getByLabel('First Name').fill('Demo');
+		await prePage.getByLabel('Last Name').fill('Owner');
+		await prePage.getByLabel('Password').fill(PASSWORD);
+		await prePage.getByRole('button', { name: 'Next' }).click();
+		await prePage.waitForTimeout(5000);
+		await prePage.screenshot({ path: path.join(OUT, 'shots', '00-after-owner.png') });
+		log(`after owner setup url: ${prePage.url()}`);
+	}
+	if (/signin/.test(prePage.url())) {
+		const login = await pre.request.post('/rest/login', {
+			data: { emailOrLdapLoginId: EMAIL, password: PASSWORD },
+		});
+		log(`api login: ${login.status()}`);
+		if (!login.ok()) {
+			await prePage.getByLabel('Email').fill(EMAIL);
+			await prePage.getByLabel('Password').fill(PASSWORD);
+			await prePage.getByRole('button', { name: /sign in/i }).first().click();
+			await prePage.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 30000 });
+		}
 	}
 	await prePage.goto('/home/workflows');
 	await prePage.waitForTimeout(4000);
