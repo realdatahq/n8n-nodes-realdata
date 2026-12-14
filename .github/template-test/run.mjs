@@ -79,7 +79,7 @@ async function rest(method, url, data) {
 	try {
 		json = JSON.parse(text);
 	} catch {
-		json = { raw: text.slice(0, 300) };
+		throw new Error(`${method} ${url} -> ${res.status()} answered non JSON: ${text.slice(0, 120)}`);
 	}
 	if (!res.ok()) throw new Error(`${method} ${url} -> ${res.status()} ${text.slice(0, 300)}`);
 	return json.data ?? json;

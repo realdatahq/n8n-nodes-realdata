@@ -51,18 +51,17 @@ jobs:
         run: |
           mkdir -p "$N8N_USER_FOLDER"
           (nohup n8n start > "$RUNNER_TEMP/n8n.log" 2>&1 &)
-          for i in $(seq 1 120); do curl -sf http://localhost:5678/healthz > /dev/null && break; sleep 2; done
-          for i in $(seq 1 150); do
-            ui=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5678/signin); st=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5678/rest/settings)
-            [ "$ui" = "200" ] && [ "$st" = "200" ] && break; sleep 2
-          done
-          echo "ui=$ui settings=$st after $i tries"
+          # n8n answers 200 with a startup page while migrations run, so wait for the ready line.
+          for i in $(seq 1 200); do grep -q "Editor is now accessible" "$RUNNER_TEMP/n8n.log" && break; sleep 2; done
+          grep -E "Editor is now accessible|Version" "$RUNNER_TEMP/n8n.log" | head -3
           for i in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:5678/rest/owner/setup \
+            code=$(curl -s -o /tmp/owner.json -w '%{http_code}' -X POST http://localhost:5678/rest/owner/setup \
               -H 'Content-Type: application/json' \
               -d "{\"email\":\"$OWNER_EMAIL\",\"firstName\":\"Demo\",\"lastName\":\"Owner\",\"password\":\"$OWNER_PASSWORD\"}")
-            echo "owner setup: $code"; [ "$code" = "200" ] && break; sleep 2
+            ok=$(jq -r '.data.email // empty' /tmp/owner.json 2>/dev/null || true)
+            echo "owner setup: $code $ok"; [ "$ok" = "$OWNER_EMAIL" ] && break; sleep 3
           done
+          [ "$ok" = "$OWNER_EMAIL" ]
 
       - name: Lookups before (numbers only)
         env:
