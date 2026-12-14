@@ -294,12 +294,23 @@ async function main() {
 	// Sign in once, outside the recording, and carry the session into the recorded context.
 	const pre = await browser.newContext({ baseURL: BASE, viewport: { width: W, height: H } });
 	const prePage = await pre.newPage();
-	await prePage.goto('/signin');
-	await prePage.getByRole('textbox', { name: 'Email' }).fill(EMAIL);
-	await prePage.getByRole('textbox', { name: 'Password' }).fill(PASSWORD);
-	await prePage.getByRole('button', { name: 'Sign in', exact: true }).click();
-	await prePage.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 30000 });
-	await prePage.waitForTimeout(2500);
+	const login = await pre.request.post('/rest/login', {
+		data: { emailOrLdapLoginId: EMAIL, password: PASSWORD },
+	});
+	log(`api login: ${login.status()}`);
+	if (!login.ok()) {
+		await prePage.goto('/signin');
+		await prePage.waitForTimeout(3000);
+		await prePage.screenshot({ path: path.join(OUT, 'shots', '00-signin.png') });
+		await prePage.locator('input[type="email"], input[name="email"], input[name="emailOrLdapLoginId"]').first().fill(EMAIL);
+		await prePage.locator('input[type="password"]').first().fill(PASSWORD);
+		await prePage.getByRole('button', { name: /sign in/i }).first().click();
+		await prePage.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 30000 });
+	}
+	await prePage.goto('/home/workflows');
+	await prePage.waitForTimeout(4000);
+	await prePage.screenshot({ path: path.join(OUT, 'shots', '00-pre-home.png') });
+	log(`pre url: ${prePage.url()}`);
 	const state = await pre.storageState();
 	await pre.close();
 

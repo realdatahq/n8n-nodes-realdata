@@ -106,14 +106,15 @@ jobs:
         env:
           K: ${{ secrets.REALDATA_DEMO_KEY }}
         run: |
-          curl -s -H "x-api-key: $K" "https://realdatahq.com/api/v1/techstack?domain=stripe.com" > /tmp/lookup.json
-          echo "lookup stripe.com bytes: $(wc -c < /tmp/lookup.json)"
-          jq -r 'paths(scalars) | map(tostring) | join(".")' /tmp/lookup.json | sed 's/\.[0-9]\+\././g' | sort -u | head -40
-          for t in "$CHANGES_TECH" "Google Analytics"; do
-            q=$(jq -rn --arg t "$t" '$t|@uri')
-            curl -s -H "x-api-key: $K" "https://realdatahq.com/api/v1/techstack/changes?tech=$q&change=removed&limit=1" > /tmp/ch.json
-            echo "changes removed $t: rows=$(jq '.rows|length' /tmp/ch.json) keys=$(jq -c 'del(.rows)|keys' /tmp/ch.json) counts=$(jq -c '.count // .total // .counts // null' /tmp/ch.json)"
+          for t in "$CHANGES_TECH" "Shopify" "WordPress" "Cloudflare" "Intercom" "jQuery"; do
+            for c in added removed; do
+              q=$(jq -rn --arg t "$t" '$t|@uri')
+              curl -s -H "x-api-key: $K" "https://realdatahq.com/api/v1/techstack/changes?tech=$q&change=$c&confidence=any&limit=1" > /tmp/ch.json
+              echo "changes $c $t: rows=$(jq '.rows|length' /tmp/ch.json) total=$(jq -c '.total' /tmp/ch.json) since=$(jq -r '.since' /tmp/ch.json) coverage=$(jq -c '.coverage' /tmp/ch.json | cut -c1-200)"
+              [ "$(jq '.rows|length' /tmp/ch.json)" -gt 0 ] && exit 0
+            done
           done
+          exit 0
           # Local model speed with a tool result of this size.
           jq -n --arg m "$OLLAMA_MODEL" --rawfile r /tmp/lookup.json '{model:$m,stream:false,messages:[{role:"user",content:"What tech stack does stripe.com use?"},{role:"assistant",content:"",tool_calls:[{function:{name:"lookup",arguments:{domain:"stripe.com"}}}]},{role:"tool",content:$r}]}' > /tmp/chat.json
           time curl -s http://127.0.0.1:11434/api/chat -d @/tmp/chat.json | jq -c '{prompt_eval_count, eval_count, total_s: (.total_duration/1e9)}'
