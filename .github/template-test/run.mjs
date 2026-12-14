@@ -315,7 +315,7 @@ async function canvasShot(scale, file) {
 	else await page.keyboard.press('1');
 	await sleep(1200);
 	// Zoom and pan so the notes and nodes fill the free canvas area (fit view leaves wide margins).
-	const area = { x1: 52, y1: 84, x2: 1272, y2: 618 };
+	const area = { x1: 56, y1: 86, x2: 1210, y2: 616 };
 	const bbox = () =>
 		page.evaluate(() => {
 			let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
@@ -325,28 +325,24 @@ async function canvasShot(scale, file) {
 			}
 			return { x1, y1, x2, y2 };
 		});
-	for (let i = 0; i < 12; i++) {
+	// Zooming keeps the point under the mouse fixed, so pick the point that maps the current
+	// box onto the target area, then zoom in small wheel steps until the box fills it.
+	const b0 = await bbox();
+	const k = Math.min((area.x2 - area.x1) / (b0.x2 - b0.x1), (area.y2 - area.y1) / (b0.y2 - b0.y1));
+	const cx = (area.x1 + area.x2) / 2, cy = (area.y1 + area.y2) / 2;
+	const bcx = (b0.x1 + b0.x2) / 2, bcy = (b0.y1 + b0.y2) / 2;
+	const px = Math.abs(1 - k) < 1e-3 ? bcx : (cx - k * bcx) / (1 - k);
+	const py = Math.abs(1 - k) < 1e-3 ? bcy : (cy - k * bcy) / (1 - k);
+	log(`canvas bbox ${JSON.stringify(b0)} zoom ${k.toFixed(3)} about (${px.toFixed(0)}, ${py.toFixed(0)})`);
+	await page.mouse.move(px, py);
+	for (let i = 0; i < 80; i++) {
 		const b = await bbox();
 		const f = Math.min((area.x2 - area.x1) / (b.x2 - b.x1), (area.y2 - area.y1) / (b.y2 - b.y1));
-		log(`canvas bbox ${JSON.stringify(b)} factor ${f.toFixed(3)}`);
-		if (Math.abs(f - 1) < 0.015) break;
-		await page.mouse.move((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2);
+		if (Math.abs(f - 1) < 0.006) break;
 		await page.keyboard.down('Control');
-		await page.mouse.wheel(0, -Math.log2(f) / 0.02);
+		await page.mouse.wheel(0, f > 1 ? -3 : 3);
 		await page.keyboard.up('Control');
-		await sleep(700);
-	}
-	for (let i = 0; i < 8; i++) {
-		const b = await bbox();
-		const dx = (b.x1 + b.x2) / 2 - (area.x1 + area.x2) / 2;
-		const dy = (b.y1 + b.y2) / 2 - (area.y1 + area.y2) / 2;
-		if (Math.abs(dx) < 3 && Math.abs(dy) < 3) break;
-		await page.mouse.move(640, 360);
-		await page.mouse.wheel(dx, dy);
-		await sleep(600);
-		const a2 = await bbox();
-		const moved = (a2.x1 + a2.x2) / 2 - (b.x1 + b.x2) / 2;
-		log(`pan dx ${dx.toFixed(1)} dy ${dy.toFixed(1)} moved ${moved.toFixed(1)}`);
+		await sleep(150);
 	}
 	log(`final bbox ${JSON.stringify(await bbox())}`);
 	await page.mouse.move(900, 40);
