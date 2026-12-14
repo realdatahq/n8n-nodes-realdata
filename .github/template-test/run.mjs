@@ -267,6 +267,9 @@ function verifyRows(label, r, runData, values) {
 await runCase('A-powerreviews-defaults', testId, 'find-companies-test', { tech: 'PowerReviews', email: 'No' }, (r, rd) =>
 	verifyRows('A', r, rd, { email: 'No' }),
 );
+await runCase('F-powerreviews-max-5', testId, 'find-companies-test', { tech: 'PowerReviews', email: 'No', max: '5' }, (r, rd) =>
+	verifyRows('F', r, rd, { email: 'No', max: '5' }),
+);
 await runCase(
 	'B-powerreviews-us-gb-email-10',
 	testId,
@@ -310,7 +313,43 @@ async function canvasShot(scale, file) {
 	const fit = page.getByTestId('zoom-to-fit').first();
 	if (await fit.isVisible().catch(() => false)) await fit.click();
 	else await page.keyboard.press('1');
-	await page.mouse.move(1270, 700);
+	await sleep(1200);
+	// Zoom and pan so the notes and nodes fill the free canvas area (fit view leaves wide margins).
+	const area = { x1: 52, y1: 84, x2: 1272, y2: 618 };
+	const bbox = () =>
+		page.evaluate(() => {
+			let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
+			for (const e of document.querySelectorAll('.vue-flow__node')) {
+				const r = e.getBoundingClientRect();
+				x1 = Math.min(x1, r.left); y1 = Math.min(y1, r.top); x2 = Math.max(x2, r.right); y2 = Math.max(y2, r.bottom);
+			}
+			return { x1, y1, x2, y2 };
+		});
+	for (let i = 0; i < 12; i++) {
+		const b = await bbox();
+		const f = Math.min((area.x2 - area.x1) / (b.x2 - b.x1), (area.y2 - area.y1) / (b.y2 - b.y1));
+		log(`canvas bbox ${JSON.stringify(b)} factor ${f.toFixed(3)}`);
+		if (Math.abs(f - 1) < 0.015) break;
+		await page.mouse.move((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2);
+		await page.keyboard.down('Control');
+		await page.mouse.wheel(0, -Math.log2(f) / 0.02);
+		await page.keyboard.up('Control');
+		await sleep(700);
+	}
+	for (let i = 0; i < 8; i++) {
+		const b = await bbox();
+		const dx = (b.x1 + b.x2) / 2 - (area.x1 + area.x2) / 2;
+		const dy = (b.y1 + b.y2) / 2 - (area.y1 + area.y2) / 2;
+		if (Math.abs(dx) < 3 && Math.abs(dy) < 3) break;
+		await page.mouse.move(640, 360);
+		await page.mouse.wheel(dx, dy);
+		await sleep(600);
+		const a2 = await bbox();
+		const moved = (a2.x1 + a2.x2) / 2 - (b.x1 + b.x2) / 2;
+		log(`pan dx ${dx.toFixed(1)} dy ${dy.toFixed(1)} moved ${moved.toFixed(1)}`);
+	}
+	log(`final bbox ${JSON.stringify(await bbox())}`);
+	await page.mouse.move(900, 40);
 	await sleep(1500);
 	await page.screenshot({ path: path.join(OUT, file) });
 	const canvas = page.locator('[data-test-id="canvas"], .vue-flow').first();
