@@ -140,7 +140,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        420,
         60
       ]
     },
@@ -173,7 +173,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        620,
+        640,
         60
       ]
     },
@@ -196,7 +196,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Keeps the lead's columns and fills them from the Real Data answer.\nconst lead = $('Find company domain').item.json;\nconst answer = $json;\n\n// Real Data categories that feed each column. Add or remove names to change the groups.\nconst groups = {\n  crm: ['CRM'],\n  ecommerce_platform: ['Ecommerce'],\n  email_marketing: ['Email marketing', 'Marketing automation'],\n  analytics: ['Analytics'],\n};\n\nif (answer.error || !Array.isArray(answer.technologies)) {\n  const reason = typeof answer.error === 'string' ? answer.error : answer.error?.message || answer.message || 'no answer';\n  return { json: { ...lead, status: `lookup failed (${reason})`.slice(0, 300), updated_at: new Date().toISOString() } };\n}\n\nconst byCategory = {};\nfor (const [category, names] of Object.entries(answer.categories || {})) {\n  byCategory[category.toLowerCase()] = names;\n}\nconst pick = (categories) => [...new Set(categories.flatMap((c) => byCategory[c.toLowerCase()] || []))].join(', ');\n\nreturn {\n  json: {\n    ...lead,\n    status: 'enriched',\n    email_provider: answer.email?.provider || '',\n    crm: pick(groups.crm),\n    ecommerce_platform: pick(groups.ecommerce_platform),\n    email_marketing: pick(groups.email_marketing),\n    analytics: pick(groups.analytics),\n    technology_count: answer.technologyCount ?? answer.technologies.length,\n    technologies: answer.technologies.map((t) => t.name).join(', '),\n    updated_at: new Date().toISOString(),\n  },\n};\n"
+        "jsCode": "// Keeps the lead's columns and fills them from the Real Data answer.\nconst lead = $('Find company domain').item.json;\nconst answer = $json;\n\n// Real Data categories that feed each column. Add or remove names to change the groups.\nconst groups = {\n  crm: ['CRM'],\n  ecommerce_platform: ['Ecommerce'],\n  email_marketing: ['Email marketing', 'Marketing automation'],\n  analytics: ['Analytics'],\n};\n\nif (answer.error || !Array.isArray(answer.technologies)) {\n  const message = typeof answer.error === 'string' ? answer.error : answer.error?.message || answer.message || 'no answer';\n  // Keep the short part of n8n error messages, such as \"Bad request\".\n  const reason = String(message).split(' - ')[0];\n  return { json: { ...lead, status: `lookup failed (${reason})`.slice(0, 300), updated_at: new Date().toISOString() } };\n}\n\nconst byCategory = {};\nfor (const [category, names] of Object.entries(answer.categories || {})) {\n  byCategory[category.toLowerCase()] = names;\n}\nconst pick = (categories) => [...new Set(categories.flatMap((c) => byCategory[c.toLowerCase()] || []))].join(', ');\n\nreturn {\n  json: {\n    ...lead,\n    status: 'enriched',\n    email_provider: answer.email?.provider || '',\n    crm: pick(groups.crm),\n    ecommerce_platform: pick(groups.ecommerce_platform),\n    email_marketing: pick(groups.email_marketing),\n    analytics: pick(groups.analytics),\n    technology_count: answer.technologyCount ?? answer.technologies.length,\n    technologies: answer.technologies.map((t) => t.name).join(', '),\n    updated_at: new Date().toISOString(),\n  },\n};\n"
       },
       "id": "6f05992f-802e-5d8d-b859-4ed8db932888",
       "name": "Pick key technologies",

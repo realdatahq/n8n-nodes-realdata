@@ -251,7 +251,7 @@ async function main() {
 			const none = r.rows.find((x) => x.lead === '');
 			check(none?.status === 'skipped (no email or website)', 'B: lead without email or website saved as skipped');
 			const kim = by('kim.test@nosuchcompany-zz9.invalid');
-			check(/^lookup failed \(.+\)$/.test(kim?.status || ''), `B: invalid domain saved as lookup failed (${kim?.status})`);
+			check(kim?.status === 'lookup failed (Bad request)',`B: invalid domain saved as lookup failed (${kim?.status})`);
 			check(kim?.technologies === '' && kim?.email_provider === '', 'B: failed lookup has empty technology columns');
 			check(r.answers.length === 2, `B: exactly 2 lookups attempted, skipped leads used none (got ${r.answers.length})`);
 		},
@@ -280,7 +280,7 @@ async function main() {
 	await runCase('E-wrong-key', badId, 'enrich-test-wrong-key', { email: 'lee.test@notion.so' }, (r) => {
 		check(r.rows.length === 1, `E: 1 row (got ${r.rows.length})`);
 		checkShape('E', r.rows);
-		check(/^lookup failed \(.+\)$/.test(r.rows[0]?.status || ''), `E: saved as lookup failed (${r.rows[0]?.status})`);
+		check(r.rows[0]?.status === 'lookup failed (Authorization failed)',`E: saved as lookup failed (${r.rows[0]?.status})`);
 		check(r.rows[0]?.company_domain === 'notion.so', 'E: company domain still saved');
 	});
 
