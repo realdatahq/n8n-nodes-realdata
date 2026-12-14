@@ -171,10 +171,9 @@ async function openNodeCreator(fromPlus) {
 	} else {
 		const plus = await firstVisible(
 			[
-				page.getByTestId('canvas-add-button'),
-				page.getByText('Add first step', { exact: false }),
+				page.getByRole('button', { name: 'Open nodes panel' }),
 				page.getByTestId('node-creator-plus-button'),
-				page.getByRole('button', { name: /open nodes panel|add node|add step/i }),
+				page.getByTestId('canvas-add-button'),
 			],
 			8000,
 		);
