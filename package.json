@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-realdata",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "n8n node for the Real Data Tech Stack API: look up the technologies a website uses, get lists of companies using a technology, find sites that added or removed a technology, and run bulk lookups",
   "license": "MIT",
   "homepage": "https://realdatahq.com/tech-stack-api",
