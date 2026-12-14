@@ -12,7 +12,7 @@ const KEY = process.env.RD_KEY || '';
 const EMAIL = process.env.OWNER_EMAIL;
 const PASSWORD = process.env.OWNER_PASSWORD;
 const MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:3b';
-const PAUSE = Number(process.env.PAUSE_SCALE || '0.75');
+const PAUSE = Number(process.env.PAUSE_SCALE || '0.6');
 const FINAL = process.env.MODE === 'final';
 const W = 1280;
 const H = 720;
@@ -287,7 +287,12 @@ async function executeInNdv(label, waitMs = 45000) {
 	const out = ndv().getByTestId('output-panel').or(ndv().getByText('Output', { exact: true }).locator('xpath=..')).first();
 	const empty = ndv().getByRole('heading', { name: 'No output data' });
 	const t = Date.now();
-	await empty.waitFor({ state: 'hidden', timeout: waitMs }).catch(() => {});
+	const errText = ndv().getByText(/Problem in node|Authorization failed|Forbidden|invalid_api_key/i).first();
+	while (Date.now() - t < waitMs) {
+		if (!(await empty.isVisible().catch(() => false))) break;
+		if (await errText.isVisible().catch(() => false)) break;
+		await new Promise((r) => setTimeout(r, 300));
+	}
 	await sleep(1500);
 	log(`execute ${label}: output after ${((Date.now() - t) / 1000).toFixed(1)}s`);
 	const errVis = await ndv().getByText(/Problem in node|Authorization failed|Forbidden|invalid_api_key|error/i).first().isVisible().catch(() => false);
@@ -301,8 +306,8 @@ async function executeInNdv(label, waitMs = 45000) {
 	const box = await out.boundingBox().catch(() => null);
 	if (box) {
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
-		for (let i = 0; i < 2; i++) {
-			await page.mouse.wheel(0, 260);
+		for (let i = 0; i < 1; i++) {
+			await page.mouse.wheel(0, 300);
 			await sleep(700);
 		}
 		await sleep(1200);
@@ -607,8 +612,8 @@ async function main() {
 			await input.waitFor({ state: 'visible' });
 			const v = await input.inputValue();
 			log(`ollama base url field: ${v}`);
-			if (v !== 'http://localhost:11434') await typeInto(input, 'http://localhost:11434', 30);
-			await caption('Base URL http://localhost:11434, then Save: n8n tests the connection');
+			await typeInto(input, 'http://127.0.0.1:11434', 30);
+			await caption('Base URL of the local Ollama server, then Save: n8n tests the connection');
 			await sleep(800);
 		}, 'ollama');
 		const model = ndv().getByTestId('parameter-input-model').or(ndv().getByText('Model', { exact: true }).locator('xpath=following::input[1]')).first();
