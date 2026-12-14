@@ -9,8 +9,16 @@ on:
         description: 'Template file in .github/templates'
         required: true
         default: 'find-companies-using-technology-to-google-sheets.json'
+      script:
+        description: 'Test script in .github/template-test (run.mjs for template 1, run-enrich.mjs for template 2)'
+        required: true
+        default: 'run.mjs'
       n8n_version:
         description: 'n8n version from npm'
+        required: false
+        default: latest
+      realdata_version:
+        description: 'n8n-nodes-realdata version from npm (installed in ~/.n8n/nodes)'
         required: false
         default: latest
 
@@ -43,9 +51,16 @@ jobs:
         run: |
           npm install -g "n8n@${{ inputs.n8n_version }}" --loglevel=error
           n8n --version
-          mkdir -p "$RUNNER_TEMP/tt" && cp .github/template-test/run.mjs "$RUNNER_TEMP/tt/"
+          mkdir -p "$RUNNER_TEMP/tt" && cp .github/template-test/*.mjs "$RUNNER_TEMP/tt/"
           cd "$RUNNER_TEMP/tt" && npm init -y > /dev/null && npm install playwright@1.57.0 flatted@3.3.3 --loglevel=error
           npx playwright install --with-deps chromium > /dev/null
+
+      - name: Install the Real Data community node
+        run: |
+          mkdir -p "$N8N_USER_FOLDER/.n8n/nodes" && cd "$N8N_USER_FOLDER/.n8n/nodes"
+          npm init -y > /dev/null
+          npm install "n8n-nodes-realdata@${{ inputs.realdata_version }}" --loglevel=error
+          node -p "'n8n-nodes-realdata ' + require('./node_modules/n8n-nodes-realdata/package.json').version"
 
       - name: Start n8n and create the owner
         run: |
@@ -75,7 +90,7 @@ jobs:
           RD_KEY: ${{ secrets.REALDATA_DEMO_KEY }}
           TEMPLATE: ${{ github.workspace }}/.github/templates/${{ inputs.template }}
           OUT_DIR: ${{ runner.temp }}/out
-        run: cd "$RUNNER_TEMP/tt" && node run.mjs 2>&1 | tee "$RUNNER_TEMP/out/test-log.txt"; exit ${PIPESTATUS[0]}
+        run: cd "$RUNNER_TEMP/tt" && node "${{ inputs.script }}" 2>&1 | tee "$RUNNER_TEMP/out/test-log.txt"; exit ${PIPESTATUS[0]}
 
       - name: Lookups after (numbers only)
         if: always()
@@ -84,8 +99,9 @@ jobs:
         run: |
           curl -s -H "x-api-key: $K" https://realdatahq.com/api/v1/usage | jq -c '{used, remaining}' | tee "$RUNNER_TEMP/out/usage_after.json"
           d=$(( $(jq .used "$RUNNER_TEMP/out/usage_after.json") - $(jq .used "$RUNNER_TEMP/out/usage_before.json") ))
-          echo "lookups used during run: $d" | tee "$RUNNER_TEMP/out/usage_delta.txt"
-          [ "$d" = "0" ] || { echo "::error::lookups were used"; exit 1; }
+          want=$(cat "$RUNNER_TEMP/out/expected_lookups.txt" 2>/dev/null || echo 0)
+          echo "lookups used during run: $d (expected $want)" | tee "$RUNNER_TEMP/out/usage_delta.txt"
+          [ "$d" = "$want" ] || { echo "::error::lookups used ($d) differ from the successful lookups the test saw ($want)"; exit 1; }
 
       - name: n8n log tail
         if: always()

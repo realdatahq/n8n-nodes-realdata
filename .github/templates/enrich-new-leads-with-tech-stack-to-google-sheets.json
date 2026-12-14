@@ -1,0 +1,325 @@
+{
+  "name": "Enrich new CRM leads with their tech stack and save them to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Enrich new CRM leads with their tech stack and save them to Google Sheets\n\n### How it works\nFor sales and marketing teams who want to know what a new lead's company runs before the first call.\n1. Your CRM, form or app sends each new lead to the webhook: one lead, a list of leads, or a HubSpot style contact.\n2. The company domain comes from the website field, or from the email when there is no website. Leads with a personal email domain (Gmail, Outlook and similar) or no email and website are saved as skipped, with no lookup.\n3. The Real Data node looks up the domain: technologies, email provider and categories.\n4. One row per lead is saved with the email provider, CRM, ecommerce platform, email marketing and analytics tools, and the full technology list. Rows are matched on the lead column, so a lead sent again updates its row.\n\n### Setup\n1. Install the verified Real Data node: on n8n Cloud search \"Real Data\" in the nodes panel; self hosted, install `n8n-nodes-realdata` (tested with 0.1.1) under Settings, Community nodes.\n2. Get an API key at realdatahq.com/tech-stack-api and add it as a Real Data API credential in **Look up tech stack**.\n3. Connect Google in **Save lead to your sheet**, then paste your sheet URL and tab name in **Settings**. An empty tab works.\n4. Publish the workflow and point your CRM webhook or form at the production URL of **Receive new lead**.\n\n**Cost:** 1 lookup per company domain looked up. Packs start at $3 for 1,000 lookups. Skipped leads use none.\n\n### Customization\nEdit the category groups in **Pick key technologies**, or replace the sheet with your CRM's update contact node.",
+        "height": 760,
+        "width": 560
+      },
+      "id": "45ca42cd-9919-5b5d-a257-3d9d8854186a",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Receive the lead\nThe webhook takes a lead with an email and, optionally, a website. **Settings** holds your sheet and the personal email domains to skip.",
+        "height": 420,
+        "width": 400,
+        "color": 7
+      },
+      "id": "20baf622-ad83-5d02-9939-e9b54ab9685c",
+      "name": "Section receive the lead",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Find the company domain\nUses the website, or the email domain when there is no website. Personal email domains and leads without either go straight to the sheet as skipped.",
+        "height": 420,
+        "width": 400,
+        "color": 7
+      },
+      "id": "2cadb572-2978-586f-83ed-a25d205520ba",
+      "name": "Section find the company domain",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        380,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Look up the tech stack\nOne Real Data lookup per company domain. Failed lookups (unreachable site, no lookups left) are kept with the reason instead of stopping the run.",
+        "height": 420,
+        "width": 420,
+        "color": 7
+      },
+      "id": "46814d94-1464-561c-8c5a-2fee0b2fbdcb",
+      "name": "Section look up the tech stack",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Save to your sheet\nAdds or updates one row per lead, matched on the lead column.",
+        "height": 320,
+        "width": 420,
+        "color": 7
+      },
+      "id": "7364cd11-7db7-5051-8c31-f59c07abd0bf",
+      "name": "Section save to your sheet",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead-tech-stack",
+        "options": {}
+      },
+      "id": "c62cc3f0-8f7b-5dec-94f8-b9aaa4046d90",
+      "name": "Receive new lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        20,
+        60
+      ],
+      "webhookId": "61a1b15f-4ca5-5a49-ae15-396bdbd410d0"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f743c184-d85b-5663-8169-63806d11c244",
+              "name": "googleSheetUrl",
+              "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit",
+              "type": "string"
+            },
+            {
+              "id": "c4733a34-4643-5f92-bfe1-12c2b771a952",
+              "name": "sheetName",
+              "value": "Leads",
+              "type": "string"
+            },
+            {
+              "id": "6b285ff2-37f7-532c-b80f-1ef1bb50ae7d",
+              "name": "personalEmailDomains",
+              "value": "gmail.com, googlemail.com, outlook.com, hotmail.com, live.com, msn.com, yahoo.com, ymail.com, aol.com, icloud.com, me.com, mac.com, proton.me, protonmail.com, gmx.com, gmx.de, web.de, mail.com, yandex.com, yandex.ru, mail.ru, qq.com, 163.com, hey.com, fastmail.com, zoho.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b986a72b-a901-5a79-8717-8316021abb4b",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the webhook body into one item per lead and finds each lead's company domain.\nconst settings = $('Settings').first().json;\nconst personalDomains = new Set(\n  String(settings.personalEmailDomains || '')\n    .split(',')\n    .map((d) => d.trim().toLowerCase())\n    .filter(Boolean),\n);\n\n// Accepts one lead, a list of leads, or { \"leads\": [...] }.\nconst body = $('Receive new lead').first().json.body;\nlet leads = [];\nif (Array.isArray(body)) leads = body;\nelse if (body && Array.isArray(body.leads)) leads = body.leads;\nelse if (body && typeof body === 'object' && Object.keys(body).length) leads = [body];\n\n// Reads a field from the lead or from HubSpot style properties ({ value: ... }).\nconst field = (lead, names) => {\n  for (const name of names) {\n    let v = lead?.[name] ?? lead?.properties?.[name];\n    if (v && typeof v === 'object' && 'value' in v) v = v.value;\n    if (v !== undefined && v !== null && String(v).trim()) return String(v).trim();\n  }\n  return '';\n};\n\nconst cleanHost = (value) => {\n  const host = String(value || '')\n    .trim()\n    .toLowerCase()\n    .replace(/^[a-z]+:\\/\\//, '')\n    .split(/[\\/?#]/)[0]\n    .split(':')[0]\n    .replace(/^www\\./, '')\n    .replace(/\\.$/, '');\n  return /^[a-z0-9.\\-]+\\.[a-z]{2,}$/.test(host) ? host : '';\n};\n\nconst now = new Date().toISOString();\nconst out = [];\nfor (const lead of leads) {\n  if (!lead || typeof lead !== 'object') continue;\n  const email = field(lead, ['email', 'Email', 'work_email', 'emailAddress']).toLowerCase();\n  const website = field(lead, ['website', 'Website', 'company_website', 'companyWebsite', 'domain', 'company_domain']);\n  const websiteHost = cleanHost(website);\n  const emailHost = email.includes('@') ? cleanHost(email.split('@').pop()) : '';\n\n  let domain = '';\n  let status = 'ready';\n  if (websiteHost && !personalDomains.has(websiteHost)) domain = websiteHost;\n  else if (emailHost && !personalDomains.has(emailHost)) domain = emailHost;\n  else if (emailHost) status = 'skipped (personal email domain)';\n  else status = 'skipped (no email or website)';\n\n  out.push({\n    json: {\n      lead: email || websiteHost || website,\n      email,\n      company_domain: domain,\n      status,\n      email_provider: '',\n      crm: '',\n      ecommerce_platform: '',\n      email_marketing: '',\n      analytics: '',\n      technology_count: '',\n      technologies: '',\n      updated_at: now,\n    },\n  });\n}\n// No leads in the body: the run ends here and nothing is saved.\nreturn out;\n"
+      },
+      "id": "f97c1e6b-6159-5a14-926f-fe707edc22e7",
+      "name": "Find company domain",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "13366af7-3f6c-593b-80be-1420aaed0c4f",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "ready",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "98559e33-52d2-5c1f-9d34-c6c0dc5ae58f",
+      "name": "Company domain found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        620,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "techStack",
+        "operation": "lookup",
+        "domain": "={{ $json.company_domain }}"
+      },
+      "id": "aecf3564-2d3a-5a37-a060-898df9397314",
+      "name": "Look up tech stack",
+      "type": "n8n-nodes-realdata.realData",
+      "typeVersion": 1,
+      "position": [
+        860,
+        60
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Keeps the lead's columns and fills them from the Real Data answer.\nconst lead = $('Find company domain').item.json;\nconst answer = $json;\n\n// Real Data categories that feed each column. Add or remove names to change the groups.\nconst groups = {\n  crm: ['CRM'],\n  ecommerce_platform: ['Ecommerce'],\n  email_marketing: ['Email marketing', 'Marketing automation'],\n  analytics: ['Analytics'],\n};\n\nif (answer.error || !Array.isArray(answer.technologies)) {\n  const reason = typeof answer.error === 'string' ? answer.error : answer.error?.message || answer.message || 'no answer';\n  return { json: { ...lead, status: `lookup failed (${reason})`.slice(0, 300), updated_at: new Date().toISOString() } };\n}\n\nconst byCategory = {};\nfor (const [category, names] of Object.entries(answer.categories || {})) {\n  byCategory[category.toLowerCase()] = names;\n}\nconst pick = (categories) => [...new Set(categories.flatMap((c) => byCategory[c.toLowerCase()] || []))].join(', ');\n\nreturn {\n  json: {\n    ...lead,\n    status: 'enriched',\n    email_provider: answer.email?.provider || '',\n    crm: pick(groups.crm),\n    ecommerce_platform: pick(groups.ecommerce_platform),\n    email_marketing: pick(groups.email_marketing),\n    analytics: pick(groups.analytics),\n    technology_count: answer.technologyCount ?? answer.technologies.length,\n    technologies: answer.technologies.map((t) => t.name).join(', '),\n    updated_at: new Date().toISOString(),\n  },\n};\n"
+      },
+      "id": "6f05992f-802e-5d8d-b859-4ed8db932888",
+      "name": "Pick key technologies",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.googleSheetUrl }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "lead"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "da3ecdf7-594f-51c2-85c5-8f9ed25c6040",
+      "name": "Save lead to your sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1060,
+        440
+      ]
+    }
+  ],
+  "connections": {
+    "Receive new lead": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Find company domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find company domain": {
+      "main": [
+        [
+          {
+            "node": "Company domain found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company domain found?": {
+      "main": [
+        [
+          {
+            "node": "Look up tech stack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save lead to your sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look up tech stack": {
+      "main": [
+        [
+          {
+            "node": "Pick key technologies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick key technologies": {
+      "main": [
+        [
+          {
+            "node": "Save lead to your sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
