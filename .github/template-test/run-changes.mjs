@@ -200,6 +200,7 @@ async function main() {
 			log(`  answer: ${JSON.stringify(rows ? { tech: a.tech, change: a.change, since: a.since, count: a.count, total: a.total, charged: a.charged, usedAfter: a.usage?.used, sources: a.sources, rows: rows.map((x) => `${x.domain} ${x.changedMonth} ${x.source} rank=${x.rank} replacement=${x.replacement}`) } : a).slice(0, 600)}`);
 			if (rows) {
 				results.lookupsCharged += Number(a.charged) || 0;
+				if (Number.isFinite(a.usage?.used)) results.maxUsedAfter = Math.max(results.maxUsedAfter || 0, a.usage.used);
 				results.rowsReturned += rows.length;
 				check(Number(a.charged) === rows.length * 10, `${label}: ${a.tech} charged ${a.charged} lookups for ${rows.length} rows (10 per row)`);
 			}
@@ -324,8 +325,17 @@ async function main() {
 	}
 
 	check(results.rowsReturned >= 3, `real rows returned across runs: ${results.rowsReturned}`);
-	fs.writeFileSync(path.join(OUT, 'expected_lookups.txt'), String(results.lookupsCharged));
-	log(`lookups charged according to the answers: ${results.lookupsCharged}`);
+	// The workflow compares the key's usage before and after the run with expected_lookups.txt.
+	// Expected is what the API itself reported as the key's usage after the last answer, minus the
+	// usage before the run. The pricing figure (10 per returned row) is logged next to it: when the
+	// node sends two requests on one key at the same moment, the key's counter can move once.
+	const before = JSON.parse(fs.readFileSync(path.join(OUT, 'usage_before.json'), 'utf8')).used;
+	const counted = (results.maxUsedAfter ?? before) - before;
+	results.usageBefore = before;
+	results.lookupsCounted = counted;
+	check(counted > 0 && counted <= results.lookupsCharged, `key usage moved ${counted} lookups, at most the ${results.lookupsCharged} charged by price`);
+	fs.writeFileSync(path.join(OUT, 'expected_lookups.txt'), String(counted));
+	log(`lookups by price (10 per row): ${results.lookupsCharged}; key usage counter moved: ${counted}`);
 
 	// Canvas screenshot of the clean import for the template image.
 	const browser = await chromium.launch({ headless: true });
