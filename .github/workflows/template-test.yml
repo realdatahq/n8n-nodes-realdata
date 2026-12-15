@@ -10,7 +10,7 @@ on:
         required: true
         default: 'find-companies-using-technology-to-google-sheets.json'
       script:
-        description: 'Test script in .github/template-test (run.mjs for template 1, run-enrich.mjs for template 2)'
+        description: 'Test script in .github/template-test (run.mjs for template 1, run-enrich.mjs for template 2, run-changes.mjs for template 3)'
         required: true
         default: 'run.mjs'
       n8n_version:

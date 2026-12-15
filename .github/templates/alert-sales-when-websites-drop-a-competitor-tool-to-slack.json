@@ -1,0 +1,444 @@
+{
+  "name": "Alert sales in Slack when websites drop a competitor's tool",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Alert sales in Slack when websites drop a competitor's tool\n\n### How it works\nFor sales teams who want to reach companies while they are choosing a replacement for a competitor's product.\n1. Every Monday the workflow asks Real Data which websites dropped each competitor tool you list, for example Mailchimp.\n2. Each row keeps the domain, the month of the change, the tool the site moved to when one was seen, and its Majestic Million rank.\n3. Rows sent in earlier runs are removed with n8n's Remove Duplicates node, so each site is reported once.\n4. New rows go to Slack as one digest, and optionally to Google Sheets.\n\n### Setup\n1. Install the verified Real Data node: on n8n Cloud search \"Real Data\" in the nodes panel; self hosted, install `n8n-nodes-realdata` (tested with 0.1.1) under Settings, Community nodes.\n2. Get an API key at realdatahq.com/tech-stack-api and add it as a Real Data API credential in **Get sites that dropped the tool**.\n3. List your competitor tools in **Settings**, comma separated.\n4. Connect Slack and pick a channel in **Send digest to Slack**. For Sheets, paste your sheet URL and tab name in **Settings**, or delete the two sheet nodes.\n\n**Cost:** 10 lookups per returned row, including rows already sent in earlier weeks; answers with no rows use none. A run uses at most tools x max rows x 10. Packs start at $3 for 1,000 lookups.\n\n### Customization\nSet `change` to `added` to see sites that started using a tool.",
+        "height": 860,
+        "width": 580
+      },
+      "id": "632ec072-47e9-581f-b8de-1c045e235469",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Schedule and settings\nRuns weekly. **Settings** holds your competitor tools, how many days back to look and the most rows per tool.",
+        "height": 380,
+        "width": 640,
+        "color": 7
+      },
+      "id": "bb0235c4-acca-5867-94d1-9060013b5cd9",
+      "name": "Section schedule and settings",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Find sites that dropped a tool\nData comes from HTTP Archive monthly crawls merged with Real Data rechecks, so dates are month precise. A failed tool is reported in the digest instead of stopping the run.",
+        "height": 380,
+        "width": 660,
+        "color": 7
+      },
+      "id": "d5702e6a-f532-5d0b-8124-1b9aa0125bde",
+      "name": "Section find sites that dropped a tool",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        600,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Send the digest\nOne Slack message per run, only when there are new rows or a tool could not be checked.",
+        "height": 380,
+        "width": 440,
+        "color": 7
+      },
+      "id": "dd1e47d7-fea4-5682-8aed-3a70bab25396",
+      "name": "Section send the digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Optional sheet\nAppends each new row to Google Sheets. Delete these two nodes if you only want Slack.",
+        "height": 340,
+        "width": 440,
+        "color": 7
+      },
+      "id": "e753ae76-b507-5436-8a6e-70f2237698df",
+      "name": "Section optional sheet",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Email instead of Slack\nReplace **Send digest to Slack** with a Gmail or Send Email node. Use `{{ $json.subject }}` as the subject and `{{ $json.text }}` as the message.",
+        "height": 380,
+        "width": 300,
+        "color": 7
+      },
+      "id": "3ffe633a-7ac9-5101-8f01-aa0fcef9b867",
+      "name": "Email alternative",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "6219e358-ab4c-5ed6-a9a5-af58e8889f93",
+      "name": "Every Monday at 8",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "341211a1-923a-5648-b008-0a22b609cb25",
+              "name": "competitorTools",
+              "value": "Mailchimp",
+              "type": "string"
+            },
+            {
+              "id": "439c7a09-08c2-52d9-9865-094953bef793",
+              "name": "change",
+              "value": "removed",
+              "type": "string"
+            },
+            {
+              "id": "5611dd1b-4994-5072-b9fb-7ca85a99c18b",
+              "name": "lookbackDays",
+              "value": 35,
+              "type": "number"
+            },
+            {
+              "id": "f7c8ccb1-0822-52fe-8b65-abb049437e15",
+              "name": "maxRowsPerTool",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "64909b0d-b533-574a-9bc6-c8bbea1e3e41",
+              "name": "googleSheetUrl",
+              "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit",
+              "type": "string"
+            },
+            {
+              "id": "f2fbc086-b47b-5af8-87e3-9e843b86e22e",
+              "name": "sheetName",
+              "value": "Competitor churn",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c488a9c6-2c8b-5b0c-abc8-b03a30efb79f",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the comma separated tool list in Settings into one Real Data query per tool.\nconst settings = $('Settings').first().json;\nconst tools = [...new Set(\n  String(settings.competitorTools || '')\n    .split(',')\n    .map((t) => t.trim())\n    .filter(Boolean),\n)];\nconst days = Math.max(1, Number(settings.lookbackDays) || 35);\nconst limit = Math.min(100, Math.max(1, Math.round(Number(settings.maxRowsPerTool) || 10)));\nconst since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);\n\nreturn tools.map((tech) => ({ json: { tech, since, limit } }));\n"
+      },
+      "id": "c031ff8c-ab1a-5b48-8ac5-0c04a8763e31",
+      "name": "One query per competitor tool",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "techStack",
+        "operation": "getChanges",
+        "searchBy": "tech",
+        "tech": "={{ $json.tech }}",
+        "change": "={{ $('Settings').first().json.change }}",
+        "limit": "={{ $json.limit }}",
+        "splitRows": false,
+        "additionalFields": {
+          "since": "={{ $json.since }}"
+        }
+      },
+      "id": "cbca264e-924a-575a-8189-aecec1988f09",
+      "name": "Get sites that dropped the tool",
+      "type": "n8n-nodes-realdata.realData",
+      "typeVersion": 1,
+      "position": [
+        680,
+        60
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Flattens each Real Data answer into one row per changed site with the useful fields.\nconst out = [];\nconst foundAt = new Date().toISOString();\n\n$input.all().forEach((item, i) => {\n  const answer = item.json;\n  const query = $('One query per competitor tool').itemMatching(i).json;\n\n  if (answer.error || !Array.isArray(answer.rows)) {\n    const message = typeof answer.error === 'string' ? answer.error : answer.error?.message || answer.message || 'no answer';\n    // A unique key, so a failed tool is reported on every run.\n    out.push({ json: { key: `error|${query.tech}|${$execution.id}`, competitor_tool: query.tech, error: String(message).split(' - ')[0].slice(0, 200) } });\n    return;\n  }\n\n  for (const row of answer.rows) {\n    out.push({\n      json: {\n        key: [row.domain, row.technology, row.change, row.changedMonth].join('|').toLowerCase(),\n        domain: row.domain,\n        competitor_tool: row.technology || query.tech,\n        change: row.change,\n        month: row.changedMonth,\n        replacement: row.replacement || '',\n        rank: row.rank ?? '',\n        contact_email: row.contactEmail || row.email || '',\n        source: row.source,\n        confidence: row.confidence,\n        found_at: foundAt,\n        error: '',\n      },\n    });\n  }\n});\n\nreturn out;\n"
+      },
+      "id": "f5074894-0681-5b4f-8cfa-1f02a4a10efd",
+      "name": "Keep useful fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.key }}",
+        "options": {
+          "historySize": 10000
+        }
+      },
+      "id": "25a69e54-97e1-5c08-a1f3-a6b0d4af1843",
+      "name": "Only rows not sent before",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds one digest message from the new rows. Returns nothing when there is nothing to say.\nconst MAX_LINES = 40;\nconst settings = $('Settings').first().json;\nconst items = $input.all().map((i) => i.json);\nconst rows = items.filter((r) => !r.error);\nconst failed = items.filter((r) => r.error);\nif (!rows.length && !failed.length) return [];\n\nconst tools = [...new Set(rows.map((r) => r.competitor_tool))];\nconst verb = settings.change === 'added' ? 'started using' : 'dropped';\nconst headline = rows.length\n  ? `${rows.length} new ${rows.length === 1 ? 'site' : 'sites'} ${verb} ${tools.join(', ')}`\n  : `Could not check ${failed.map((f) => f.competitor_tool).join(', ')}`;\nconst lines = [`*${headline}*`];\n\nlet shown = 0;\nfor (const tool of tools) {\n  lines.push('', `*${tool}*`);\n  for (const r of rows.filter((x) => x.competitor_tool === tool)) {\n    if (shown >= MAX_LINES) break;\n    const parts = [r.domain];\n    if (r.rank !== '') parts.push(`rank ${Number(r.rank).toLocaleString('en-US')}`);\n    if (r.replacement) parts.push(`${settings.change === 'added' ? 'replaced' : 'now on'} ${r.replacement}`);\n    parts.push(r.month);\n    if (r.contact_email) parts.push(r.contact_email);\n    lines.push(`• ${parts.join(' · ')}`);\n    shown += 1;\n  }\n}\nif (rows.length > shown) lines.push('', `…and ${rows.length - shown} more in your sheet.`);\nfor (const f of failed) lines.push('', `Could not check ${f.competitor_tool}: ${f.error}`);\nif (rows.length) lines.push('', '_Stack changes from Real Data. Monthly rows come from HTTP Archive crawls (httparchive.org)._');\n\nreturn [{\n  json: {\n    subject: headline,\n    text: lines.join('\\n'),\n    new_rows: rows.length,\n    failed_tools: failed.map((f) => f.competitor_tool),\n  },\n}];\n"
+      },
+      "id": "7f48a173-b756-5608-91f4-38755c52e976",
+      "name": "Build the digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales-alerts",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "57bdfdf5-59a4-56bc-bfa3-3fbec1524316",
+      "name": "Send digest to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1580,
+        60
+      ],
+      "webhookId": "a9235129-4688-51e2-9186-6005de30999c"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c2128b48-5b2f-503a-a3c2-67925ec87d2a",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "94751cab-b4ee-54b3-90eb-942b97df8c80",
+      "name": "Only change rows",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.googleSheetUrl }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.sheetName }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "fecdad06-177e-5d38-b7ca-39587371d0a3",
+      "name": "Append to your sheet (optional)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1580,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday at 8": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "One query per competitor tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One query per competitor tool": {
+      "main": [
+        [
+          {
+            "node": "Get sites that dropped the tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get sites that dropped the tool": {
+      "main": [
+        [
+          {
+            "node": "Keep useful fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep useful fields": {
+      "main": [
+        [
+          {
+            "node": "Only rows not sent before",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only rows not sent before": {
+      "main": [
+        [
+          {
+            "node": "Build the digest",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Only change rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build the digest": {
+      "main": [
+        [
+          {
+            "node": "Send digest to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only change rows": {
+      "main": [
+        [
+          {
+            "node": "Append to your sheet (optional)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
