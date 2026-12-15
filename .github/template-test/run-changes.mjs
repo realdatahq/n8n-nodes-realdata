@@ -182,6 +182,7 @@ async function main() {
 	async function runCase(label, workflowId, verify) {
 		log(`CASE ${label}`);
 		const ex = await runFromSchedule(workflowId);
+		results.lastLookupAt = Date.now();
 		const ran = Object.keys(ex.runData);
 		log(`execution ${ex.id} (${ex.mode}) status ${ex.status}; nodes run: ${ran.join(' > ')}${ex.error ? `; error: ${ex.error}` : ''}`);
 		const r = {
@@ -196,7 +197,7 @@ async function main() {
 		};
 		for (const a of r.answers) {
 			const rows = Array.isArray(a.rows) ? a.rows : null;
-			log(`  answer: ${JSON.stringify(rows ? { tech: a.tech, change: a.change, since: a.since, count: a.count, total: a.total, charged: a.charged, sources: a.sources, rows: rows.map((x) => `${x.domain} ${x.changedMonth} ${x.source} rank=${x.rank} replacement=${x.replacement}`) } : a).slice(0, 600)}`);
+			log(`  answer: ${JSON.stringify(rows ? { tech: a.tech, change: a.change, since: a.since, count: a.count, total: a.total, charged: a.charged, usedAfter: a.usage?.used, sources: a.sources, rows: rows.map((x) => `${x.domain} ${x.changedMonth} ${x.source} rank=${x.rank} replacement=${x.replacement}`) } : a).slice(0, 600)}`);
 			if (rows) {
 				results.lookupsCharged += Number(a.charged) || 0;
 				results.rowsReturned += rows.length;
@@ -390,6 +391,15 @@ try {
 	await main();
 } catch (e) {
 	check(false, `test crashed: ${String(e.message || e).split('\n')[0]}`);
+}
+// The key's usage counter can lag a few seconds to a minute behind the charges, so the
+// workflow's final usage read waits until at least 75 seconds after the last lookup.
+if (results.lastLookupAt) {
+	const wait = 75000 - (Date.now() - results.lastLookupAt);
+	if (wait > 0) {
+		log(`waiting ${Math.round(wait / 1000)}s so the usage counter catches up`);
+		await sleep(wait);
+	}
 }
 results.failures = failures;
 fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
