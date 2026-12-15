@@ -138,7 +138,7 @@
             {
               "id": "5611dd1b-4994-5072-b9fb-7ca85a99c18b",
               "name": "lookbackDays",
-              "value": 35,
+              "value": 60,
               "type": "number"
             },
             {
@@ -174,7 +174,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Turns the comma separated tool list in Settings into one Real Data query per tool.\nconst settings = $('Settings').first().json;\nconst tools = [...new Set(\n  String(settings.competitorTools || '')\n    .split(',')\n    .map((t) => t.trim())\n    .filter(Boolean),\n)];\nconst days = Math.max(1, Number(settings.lookbackDays) || 35);\nconst limit = Math.min(100, Math.max(1, Math.round(Number(settings.maxRowsPerTool) || 10)));\nconst since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);\n\nreturn tools.map((tech) => ({ json: { tech, since, limit } }));\n"
+        "jsCode": "// Turns the comma separated tool list in Settings into one Real Data query per tool.\nconst settings = $('Settings').first().json;\nconst tools = [...new Set(\n  String(settings.competitorTools || '')\n    .split(',')\n    .map((t) => t.trim())\n    .filter(Boolean),\n)];\nconst days = Math.max(1, Number(settings.lookbackDays) || 60);\nconst limit = Math.min(100, Math.max(1, Math.round(Number(settings.maxRowsPerTool) || 10)));\n// Starts on the 1st of that month: monthly crawl rows are month precise, and a removal is\n// confirmed only after the next monthly crawl, so the newest confirmed rows are a month or two old.\nconst since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 7) + '-01';\n\nreturn tools.map((tech) => ({ json: { tech, since, limit } }));\n"
       },
       "id": "c031ff8c-ab1a-5b48-8ac5-0c04a8763e31",
       "name": "One query per competitor tool",

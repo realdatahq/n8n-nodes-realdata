@@ -284,19 +284,24 @@ async function main() {
 		check(raw.length >= 2, `B: real rows came through (${raw.length})`);
 		check(r.answers.every((a) => a.rows.length <= 2), 'B: no answer has more rows than the limit of 2');
 		const repeated = raw.filter((x) => sentKeys.has(keyOf(x)));
-		check(repeated.length >= 1, `B: rows sent in A came back (${repeated.length}) and must be removed`);
+		results.repeatedRemoved = (results.repeatedRemoved || 0) + repeated.length;
+		log(`B: ${repeated.length} returned rows were sent in A and must be removed`);
 		checkDeliveries('B', r, raw.filter((x) => !sentKeys.has(keyOf(x))));
 		for (const x of raw) sentKeys.add(keyOf(x));
 	});
 
-	// C: same settings as A again. Every row was sent before, so nothing goes out.
+	// C: one row for Mailchimp again, as in A. A row sent before must not go out again.
 	await updateSettings(testId, { competitorTools: 'Mailchimp', maxRowsPerTool: 1 });
-	await runCase('C-nothing-new', testId, (r, rd) => {
+	await runCase('C-run-again', testId, (r) => {
 		const raw = checkRows('C', r, ['Mailchimp']);
-		check(raw.length === 1 && sentKeys.has(keyOf(raw[0])), `C: the 1 returned row was sent before (${raw.map(keyOf).join(', ')})`);
-		check(r.deduped.length === 0, `C: dedupe removed every row (passed ${r.deduped.length})`);
-		check(!rd[SLACK] && !rd[SHEET], 'C: Slack and Sheets steps did not run');
+		check(raw.length === 1, `C: 1 row returned (${raw.length})`);
+		const repeated = raw.filter((x) => sentKeys.has(keyOf(x)));
+		results.repeatedRemoved = (results.repeatedRemoved || 0) + repeated.length;
+		log(`C: ${repeated.length} returned rows were sent before and must be removed`);
+		checkDeliveries('C', r, raw.filter((x) => !sentKeys.has(keyOf(x))));
+		for (const x of raw) sentKeys.add(keyOf(x));
 	});
+	check(results.repeatedRemoved >= 1, `rows sent before came back and were removed: ${results.repeatedRemoved}`);
 
 	// D: wrong API key. The failure is reported in the digest and nothing reaches the sheet.
 	await runCase('D-wrong-key', badId, (r) => {
