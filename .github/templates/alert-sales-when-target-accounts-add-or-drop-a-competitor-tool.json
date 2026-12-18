@@ -1,0 +1,1160 @@
+{
+  "name": "Get alerted when your target accounts add or drop a competitor's tool",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Get alerted when your target accounts add or drop a competitor's tool\n\n### How it works\nFor account executives and RevOps teams who want to hear when a target account starts or stops using a competitor's product, the moment a sales conversation opens.\n1. Every Monday the workflow reads your target accounts from Google Sheets.\n2. It looks up each domain's current tech stack with the verified Real Data node, in small batches.\n3. It compares the tools you track with the tools saved on the last run. A drop counts only when Real Data's dated history confirms it or the tool is missing two weeks in a row.\n4. Each change gets the decision maker the company names on its own site, with an email where one is published.\n5. One digest goes to Slack and email, every change is logged, and the new state is saved for next week.\n\n### Setup\n1. Install the verified Real Data node: on n8n Cloud search \"Real Data\" in the nodes panel; self hosted, install `n8n-nodes-realdata` (tested with 0.1.1 on n8n 2.50.11).\n2. Add a Real Data API key (realdatahq.com/tech-stack-api) to the four Real Data nodes.\n3. Make a sheet with an **Accounts** tab (`domain`, `company`, `account_owner`, `tools_seen`, `tools_missing_once`, `last_checked`, `last_change`, `status`) and a **Changes** tab.\n4. Fill **Settings**, then connect Google Sheets, Slack and Gmail.\n\n### Customization\nSwap the sheet for HubSpot or Salesforce nodes, or route each change to its `account_owner`.",
+        "height": 1040,
+        "width": 620
+      },
+      "id": "8f9dac92-a319-50e4-81c6-a771d3e59008",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Cost\nOne lookup per account per run. Dated history costs 10 lookups per domain that has changes, asked only on the first run or when a tool changed. A company list costs up to 1,000 lookups once per weekly data release. Packs start at $3 for 1,000 lookups.",
+        "height": 260,
+        "width": 620,
+        "color": 7
+      },
+      "id": "dc5a2cd2-8ee3-51f1-9b7b-ca6612bdd186",
+      "name": "Cost",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Read your accounts\n**Settings** holds the tools to track, your sheet and the digest address. Domains are cleaned and duplicates skipped. An empty sheet ends the run.",
+        "height": 640,
+        "width": 900,
+        "color": 7
+      },
+      "id": "3b09d268-8dad-5f01-af6b-556c84286414",
+      "name": "Section read accounts",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Current stack, in batches\nOne lookup per domain, a few at a time with a short pause. A failed lookup is noted and reported instead of stopping the run.",
+        "height": 640,
+        "width": 840,
+        "color": 7
+      },
+      "id": "f3bddc3e-16c9-51f9-bc12-f586162c8106",
+      "name": "Section current stack",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        860,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Compare with last run\nTools found now are compared with `tools_seen`. Dated history from Real Data confirms changes and fills in changes from before your first run.",
+        "height": 640,
+        "width": 1120,
+        "color": 7
+      },
+      "id": "a0dfc08c-c37e-5be3-8850-38a6c52f9c03",
+      "name": "Section compare",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Save state\nWrites `tools_seen`, `tools_missing_once`, `last_checked`, `last_change` and `status` back to each account row, matched on `domain`.",
+        "height": 380,
+        "width": 440,
+        "color": 7
+      },
+      "id": "7c9f41b6-3b46-5c56-8182-c440eba5b63e",
+      "name": "Section save state",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5. Add decision makers\nFor each tool that changed, reads Real Data's company list and adds the named decision maker, role and email where the company publishes them.",
+        "height": 520,
+        "width": 1580,
+        "color": 7
+      },
+      "id": "acaf9575-8571-5673-aef5-85f56653d4bc",
+      "name": "Section decision makers",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 6. Send and log\nOne Slack message and one email per run, only when something changed or an account could not be checked. Each change is appended to the **Changes** tab.",
+        "height": 920,
+        "width": 700,
+        "color": 7
+      },
+      "id": "d8b093a5-6075-52ee-bcce-a12a7b2ef25d",
+      "name": "Section send and log",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4520,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Failure alert\nIn Workflow settings, choose this workflow as its own Error workflow so a crash posts to Slack.",
+        "height": 300,
+        "width": 560,
+        "color": 7
+      },
+      "id": "07f14367-84f5-5584-b290-3000fa9fad5a",
+      "name": "Section failure alert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "a5db8477-ad04-5e3f-9694-f92d25e030a3",
+      "name": "Every Monday at 8",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a44cf122-4e03-532a-a6d7-efb51fd3b0a1",
+              "name": "trackedTools",
+              "value": "Intercom, Drift, Zendesk",
+              "type": "string"
+            },
+            {
+              "id": "01bee1bc-07b0-536a-9152-23fcd49345bd",
+              "name": "googleSheetUrl",
+              "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit",
+              "type": "string"
+            },
+            {
+              "id": "e7d19b52-9ae2-5fbd-be7a-a2b0c57a6be1",
+              "name": "accountsTab",
+              "value": "Accounts",
+              "type": "string"
+            },
+            {
+              "id": "9d45b818-b561-5cc5-8526-60e8c8fb39d7",
+              "name": "changesTab",
+              "value": "Changes",
+              "type": "string"
+            },
+            {
+              "id": "3e40bd04-20ab-5c96-8643-c1817c733ab6",
+              "name": "digestEmail",
+              "value": "sales@example.com",
+              "type": "string"
+            },
+            {
+              "id": "c4d8fa7a-430d-5943-a768-7105741d02c8",
+              "name": "maxAccountsPerRun",
+              "value": 200,
+              "type": "number"
+            },
+            {
+              "id": "e7f7c296-5cba-5de1-9509-6240826fb4b1",
+              "name": "batchSize",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "43c85328-c08c-51c0-9af4-887d83e51c6a",
+              "name": "historyLookbackDays",
+              "value": 60,
+              "type": "number"
+            },
+            {
+              "id": "a1d38a7b-5c6f-5e91-a45b-a3cfd8b6301a",
+              "name": "findDecisionMakers",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6f47e08c-e86f-57eb-bc07-65f9f48d46bf",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.googleSheetUrl }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.accountsTab }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "5350e24f-f1da-5730-bdbc-3144c2889775",
+      "name": "Read target accounts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cleans each domain, skips blanks and duplicates, and keeps the saved state of each account.\nconst settings = $('Settings').first().json;\nconst tracked = String(settings.trackedTools || '').split(',').map((t) => t.trim()).filter(Boolean);\nif (!tracked.length) throw new Error('Add at least one tool to trackedTools in Settings');\nconst max = Math.max(1, Math.round(Number(settings.maxAccountsPerRun) || 200));\nconst clean = (value) => String(value || '').trim().toLowerCase()\n  .replace(/^[a-z]+:\\/\\//, '')\n  .replace(/^www\\./, '')\n  .split(/[\\/?#:\\s]/)[0];\n\nconst seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const row = item.json;\n  const cell = String(row.domain ?? row.website ?? '').trim();\n  const site = clean(cell);\n  if (!site || !site.includes('.') || seen.has(site)) continue;\n  seen.add(site);\n  out.push({\n    json: {\n      domain: cell, // the cell as written, so the state is saved to the same row\n      site,\n      company: String(row.company ?? ''),\n      account_owner: String(row.account_owner ?? ''),\n      tools_seen: String(row.tools_seen ?? ''),\n      tools_missing_once: String(row.tools_missing_once ?? ''),\n      last_checked: String(row.last_checked ?? ''),\n      last_change: String(row.last_change ?? ''),\n    },\n  });\n  if (out.length >= max) break;\n}\nreturn out;\n"
+      },
+      "id": "f5ea11af-b105-5272-9178-816df162111a",
+      "name": "Prepare accounts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": "={{ $('Settings').first().json.batchSize }}",
+        "options": {}
+      },
+      "id": "d9fdb6db-54e9-58b6-a170-779e1b56ed84",
+      "name": "Loop over accounts in batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "techStack",
+        "operation": "lookup",
+        "domain": "={{ $json.site }}"
+      },
+      "id": "bab8e5d2-9d58-586b-aad3-d32474253e73",
+      "name": "Look up current tech stack",
+      "type": "n8n-nodes-realdata.realData",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        -160
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "056d8c1c-d1c8-543a-a61a-4c170e2b73eb",
+              "name": "failed_site",
+              "value": "={{ $('Loop over accounts in batches').item.json.site }}",
+              "type": "string"
+            },
+            {
+              "id": "81af5a99-8844-564c-9a9b-6553442fe3a6",
+              "name": "error_message",
+              "value": "={{ String($json.error?.message ?? $json.error ?? $json.message ?? 'no answer').split(' - ')[0].slice(0, 160) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bf325339-d704-5659-ac38-74af019efabf",
+      "name": "Note failed lookup",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1400,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 1
+      },
+      "id": "0f27ec94-54f9-50bc-aee4-17f2c66de0fe",
+      "name": "Pause between batches",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1600,
+        -160
+      ],
+      "webhookId": "d91ace72-1c5e-5832-ba75-b592fbdac1af"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compares the tracked tools found today with the tools saved on the last run.\nconst settings = $('Settings').first().json;\nconst tracked = [...new Set(String(settings.trackedTools || '').split(',').map((t) => t.trim()).filter(Boolean))];\nconst low = (v) => String(v || '').toLowerCase();\nconst list = (v) => String(v || '').split(/[;,]/).map((t) => t.trim()).filter(Boolean);\nconst has = (arr, tool) => arr.some((x) => low(x) === low(tool));\nconst days = Math.max(1, Number(settings.historyLookbackDays) || 60);\n// Monthly crawl changes are month precise, so history starts on the 1st of that month.\nconst since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 7) + '-01';\n\nconst answers = new Map();\nconst errors = new Map();\nfor (const { json } of $input.all()) {\n  if (json.failed_site) errors.set(json.failed_site, json.error_message);\n  else if (json.domain && Array.isArray(json.technologies)) answers.set(low(json.domain), json);\n}\n\n// Every name the lookup reports: page technologies, SaaS accounts, email provider, sending services, DNS.\nconst toolsIn = (a) => {\n  const names = new Set([\n    ...(a.technologies || []).map((t) => low(t.name)),\n    ...(a.saasAccounts || []).map((t) => low(t.name)),\n    ...(a.email?.sendingServices || []).map(low),\n    low(a.email?.provider),\n    low(a.dnsProvider),\n  ]);\n  return tracked.filter((t) => names.has(low(t)));\n};\n\nreturn $('Prepare accounts').all().map(({ json: acc }) => {\n  const answer = answers.get(acc.site);\n  if (!answer) {\n    return { json: { ...acc, failed: true, needs_history: false, error: errors.get(acc.site) || 'no answer' } };\n  }\n  const now = toolsIn(answer);\n  const firstRun = !acc.last_checked;\n  const prev = list(acc.tools_seen).filter((t) => has(tracked, t));\n  const added = firstRun ? [] : now.filter((t) => !has(prev, t));\n  const missing = prev.filter((t) => !has(now, t));\n  return {\n    json: {\n      ...acc,\n      failed: false,\n      now,\n      added,\n      missing,\n      pending: list(acc.tools_missing_once),\n      first_run: firstRun,\n      since,\n      needs_history: firstRun || added.length > 0 || missing.length > 0,\n    },\n  };\n});\n"
+      },
+      "id": "063fdeab-0408-55d7-aecd-b55c685aa915",
+      "name": "Compare with last run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0783da65-0484-57a0-b62d-3ce45d2761e8",
+              "leftValue": "={{ $json.needs_history }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1e50c11d-b52d-5d62-899a-3aea543265c9",
+      "name": "Needs change history?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2020,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "techStack",
+        "operation": "getChanges",
+        "searchBy": "domain",
+        "changesDomain": "={{ $json.site }}",
+        "splitRows": false,
+        "additionalFields": {
+          "since": "={{ $json.since }}"
+        }
+      },
+      "id": "2c24cb89-e213-5295-81c4-c0e57c8358c9",
+      "name": "Get dated change history",
+      "type": "n8n-nodes-realdata.realData",
+      "typeVersion": 1,
+      "position": [
+        2260,
+        -160
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {},
+      "id": "ea543aee-f73c-5148-8469-a9003929da4d",
+      "name": "Join history",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [
+        2480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Confirms each change with Real Data's dated history and works out the state to save.\nconst settings = $('Settings').first().json;\nconst tracked = [...new Set(String(settings.trackedTools || '').split(',').map((t) => t.trim()).filter(Boolean))];\nconst low = (v) => String(v || '').toLowerCase();\nconst has = (arr, tool) => arr.some((x) => low(x) === low(tool));\nconst today = new Date().toISOString().slice(0, 10);\n\nconst history = new Map();\nfor (const { json } of $input.all()) {\n  if (json.domain && Array.isArray(json.rows)) history.set(low(json.domain), json.rows);\n}\nconst evidenceOf = (row) => !row ? '' : row.source === 'archive'\n  ? `HTTP Archive crawl ${row.changedMonth}`\n  : `Real Data check ${String(row.changedAt || '').slice(0, 10)}`;\n\nreturn $('Compare with last run').all().map(({ json: a }) => {\n  const base = { domain: a.domain, site: a.site, company: a.company, account_owner: a.account_owner };\n  if (a.failed) {\n    return { json: { ...base, tools_seen: a.tools_seen, tools_missing_once: a.tools_missing_once, last_checked: a.last_checked,\n      last_change: a.last_change, status: `lookup failed: ${a.error}`, error: a.error, changes: [] } };\n  }\n  const rows = (history.get(a.site) || []).filter((r) => has(tracked, r.technology));\n  const find = (tool, change) => rows.find((r) => low(r.technology) === low(tool) && r.change === change);\n  const changes = [];\n\n  for (const tool of a.added) changes.push({ tool, change: 'added', evidence: evidenceOf(find(tool, 'added')) || 'found on this run' });\n\n  const stillMissing = [];\n  for (const tool of a.missing) {\n    const row = find(tool, 'removed');\n    // One missed check can be a slow page; a drop needs dated history or two runs in a row.\n    if (row || has(a.pending, tool)) changes.push({ tool, change: 'dropped', evidence: evidenceOf(row) || 'missing on two runs in a row' });\n    else stillMissing.push(tool);\n  }\n\n  if (a.first_run) {\n    // Changes Real Data saw before your first run, newest first, when they match today's stack.\n    for (const row of rows) {\n      const tool = tracked.find((t) => low(t) === low(row.technology));\n      if (changes.some((c) => low(c.tool) === low(tool))) continue;\n      if (row.change === 'added' && has(a.now, tool)) changes.push({ tool, change: 'added', evidence: evidenceOf(row) });\n      if (row.change === 'removed' && !has(a.now, tool)) changes.push({ tool, change: 'dropped', evidence: evidenceOf(row) });\n    }\n  }\n\n  const dropped = changes.filter((c) => c.change === 'dropped').map((c) => c.tool);\n  const keep = [...a.now, ...stillMissing].filter((t, i, arr) => !has(dropped, t) && arr.findIndex((x) => low(x) === low(t)) === i);\n  return {\n    json: {\n      ...base,\n      tools_seen: keep.join('; '),\n      tools_missing_once: stillMissing.join('; '),\n      last_checked: today,\n      last_change: changes.length ? `${changes.map((c) => `${c.change} ${c.tool}`).join(', ')} (${today})` : a.last_change,\n      status: stillMissing.length ? `checking again: ${stillMissing.join(', ')} not found` : 'ok',\n      error: '',\n      changes,\n    },\n  };\n});\n"
+      },
+      "id": "17524cce-3f39-5568-86ae-59281599a5c2",
+      "name": "Confirm changes and new state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.googleSheetUrl }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.accountsTab }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.domain }}",
+            "tools_seen": "={{ $json.tools_seen }}",
+            "tools_missing_once": "={{ $json.tools_missing_once }}",
+            "last_checked": "={{ $json.last_checked }}",
+            "last_change": "={{ $json.last_change }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [
+            "domain"
+          ],
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tools_seen",
+              "displayName": "tools_seen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tools_missing_once",
+              "displayName": "tools_missing_once",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_checked",
+              "displayName": "last_checked",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_change",
+              "displayName": "last_change",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "34d4c3b4-e567-5500-ab64-356851b0f539",
+      "name": "Save state to Accounts tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3060,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per change, then one per account that could not be checked. Nothing to report ends the run here.\nconst today = new Date().toISOString().slice(0, 10);\nconst out = [];\nconst failed = [];\nfor (const { json: a } of $input.all()) {\n  const who = { domain: a.site, company: a.company, account_owner: a.account_owner };\n  for (const c of a.changes || []) out.push({ json: { date: today, ...who, tool: c.tool, change: c.change, evidence: c.evidence } });\n  if (a.error) failed.push({ json: { date: today, ...who, error: a.error } });\n}\nreturn [...out, ...failed];\n"
+      },
+      "id": "a9081782-7560-51fa-8833-8242c84f6b22",
+      "name": "One item per change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3000,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "aba8fa06-b5eb-57b5-9700-7a24d1f1bb64",
+              "leftValue": "={{ $('Settings').first().json.findDecisionMakers }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "3885758a-0def-5540-a760-b49501e401c1",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3c9c32ee-5c5f-5780-ad39-9b58f970fac3",
+      "name": "Find decision makers?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3220,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One company list per tool that changed this week. The list carries the decision maker columns.\nconst tools = [...new Set($input.all().map((i) => i.json.tool).filter(Boolean))];\nreturn tools.map((tool) => ({ json: { tool } }));\n"
+      },
+      "id": "ae78137a-cc26-5375-a825-a785986a34f4",
+      "name": "One list per changed tool",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "companyList",
+        "operation": "get",
+        "tech": "={{ $json.tool }}"
+      },
+      "id": "0fb4c086-4394-5cc9-a405-07a190f0da83",
+      "name": "Get company list with contacts",
+      "type": "n8n-nodes-realdata.realData",
+      "typeVersion": 1,
+      "position": [
+        3660,
+        100
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "e9261e1b-f2bf-591f-9fea-4342751c2e55",
+      "name": "Download list file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3880,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "286059cf-a080-5114-8564-67fdbd4186da",
+      "name": "Read list rows",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        4100,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "272f01ac-4b21-5b14-b9f2-1c3250e5ecfe",
+      "name": "Join contacts",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [
+        4320,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Adds the named decision maker, role and email from the company lists to each change, by domain.\nconst contacts = new Map();\nfor (const { json: row } of $input.all()) {\n  const d = String(row.domain || '').toLowerCase();\n  if (!d || !(row.contact_name || row.contact_email) || contacts.has(d)) continue;\n  contacts.set(d, row);\n}\nreturn $('One item per change').all().map(({ json: c }) => {\n  if (c.error) return { json: c };\n  const k = contacts.get(String(c.domain).toLowerCase()) || {};\n  return {\n    json: {\n      ...c,\n      decision_maker: k.contact_name || '',\n      role: k.contact_role || '',\n      email: k.contact_email || '',\n      email_type: k.contact_email_type || '',\n      contact_source: k.contact_source || '',\n    },\n  };\n});\n"
+      },
+      "id": "a90c7e1a-8558-50d5-a899-43e0895cd7f8",
+      "name": "Add decision makers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4580,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds one Slack message and one HTML email from this run's changes.\nconst MAX_LINES = 50;\nconst items = $input.all().map((i) => i.json);\nconst changes = items.filter((c) => !c.error);\nconst failed = items.filter((c) => c.error);\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst line = (c) => {\n  const who = [c.company || c.domain, c.account_owner ? `owner ${c.account_owner}` : ''].filter(Boolean).join(', ');\n  const contact = [c.decision_maker, c.role, c.email ? `${c.email}${c.email_type === 'role' ? ' (shared inbox)' : ''}` : '']\n    .filter(Boolean).join(', ');\n  return { who, text: `${c.domain} ${c.change} ${c.tool}`, evidence: c.evidence, contact };\n};\n\nconst subject = changes.length\n  ? `${changes.length} competitor tool ${changes.length === 1 ? 'change' : 'changes'} on your target accounts`\n  : `Could not check ${failed.length} target ${failed.length === 1 ? 'account' : 'accounts'}`;\n\nconst slack = [`*${subject}*`];\nconst html = [`<h2>${esc(subject)}</h2>`];\nfor (const kind of ['added', 'dropped']) {\n  const group = changes.filter((c) => c.change === kind).slice(0, MAX_LINES);\n  if (!group.length) continue;\n  slack.push('', kind === 'added' ? '*Started using*' : '*Stopped using*');\n  html.push(`<h3>${kind === 'added' ? 'Started using' : 'Stopped using'}</h3><ul>`);\n  for (const c of group) {\n    const l = line(c);\n    slack.push(`• *${l.text}* (${l.who}) · ${l.evidence}${l.contact ? ` · ${l.contact}` : ''}`);\n    html.push(`<li><b>${esc(l.text)}</b> (${esc(l.who)}), ${esc(l.evidence)}${l.contact ? `<br>${esc(l.contact)}` : ''}</li>`);\n  }\n  html.push('</ul>');\n}\nif (changes.length > MAX_LINES * 2) slack.push('', `…the full list is in the Changes tab.`);\nif (failed.length) {\n  slack.push('', '*Could not check*', ...failed.map((f) => `• ${f.domain}: ${f.error}`));\n  html.push('<h3>Could not check</h3><ul>', ...failed.map((f) => `<li>${esc(f.domain)}: ${esc(f.error)}</li>`), '</ul>');\n}\nslack.push('', '_Tech stack data from Real Data; monthly history from HTTP Archive (httparchive.org)._');\nhtml.push('<p style=\"color:#666\">Tech stack data from Real Data; monthly history from HTTP Archive (httparchive.org).</p>');\n\nreturn [{ json: { subject, text: slack.join('\\n'), html: html.join('\\n'), changes: changes.length, failed: failed.length } }];\n"
+      },
+      "id": "0de5c018-4ce9-545e-999f-bf1ad3a15968",
+      "name": "Build digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4800,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales-signals",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "3a4b9bed-bfa4-5d79-8a2a-18b273b29cfa",
+      "name": "Post digest to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        5040,
+        -40
+      ],
+      "webhookId": "148acbbf-07b2-56c7-be68-d58546a66200"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Settings').first().json.digestEmail }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "2a49dbf9-d011-5f9f-b148-0b51b23ab7de",
+      "name": "Email the digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        5040,
+        160
+      ],
+      "webhookId": "cf99ace1-5809-5e87-bcc0-7f4a8c3b1c0f"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2dd9c754-ea59-5cba-a3ed-7cc9f82cd6af",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "db794033-c83b-5d41-9768-67bd789de657",
+      "name": "Only change rows",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        4800,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.googleSheetUrl }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Settings').first().json.changesTab }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "6dc6194c-f72a-5526-98cf-b995e97ab5e9",
+      "name": "Log changes to Changes tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        5040,
+        380
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "46e3a520-8131-5217-b00d-1d0269026878",
+      "name": "When the workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales-signals",
+          "mode": "name"
+        },
+        "text": "=Target account alerts stopped at *{{ $json.execution.lastNodeExecuted }}*: {{ $json.execution.error.message }}\n{{ $json.execution.url }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "1b1eab35-4956-5692-9241-5c6297c906fa",
+      "name": "Alert Slack about the failure",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        240,
+        800
+      ],
+      "webhookId": "07324f28-d849-527d-b961-d05b1437faf7"
+    }
+  ],
+  "connections": {
+    "Every Monday at 8": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Read target accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read target accounts": {
+      "main": [
+        [
+          {
+            "node": "Prepare accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare accounts": {
+      "main": [
+        [
+          {
+            "node": "Loop over accounts in batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop over accounts in batches": {
+      "main": [
+        [
+          {
+            "node": "Compare with last run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Look up current tech stack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look up current tech stack": {
+      "main": [
+        [
+          {
+            "node": "Pause between batches",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Note failed lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Note failed lookup": {
+      "main": [
+        [
+          {
+            "node": "Pause between batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause between batches": {
+      "main": [
+        [
+          {
+            "node": "Loop over accounts in batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare with last run": {
+      "main": [
+        [
+          {
+            "node": "Needs change history?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs change history?": {
+      "main": [
+        [
+          {
+            "node": "Get dated change history",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Join history",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Get dated change history": {
+      "main": [
+        [
+          {
+            "node": "Join history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Join history": {
+      "main": [
+        [
+          {
+            "node": "Confirm changes and new state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm changes and new state": {
+      "main": [
+        [
+          {
+            "node": "Save state to Accounts tab",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "One item per change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per change": {
+      "main": [
+        [
+          {
+            "node": "Find decision makers?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find decision makers?": {
+      "main": [
+        [
+          {
+            "node": "One list per changed tool",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Join contacts",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "One list per changed tool": {
+      "main": [
+        [
+          {
+            "node": "Get company list with contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get company list with contacts": {
+      "main": [
+        [
+          {
+            "node": "Download list file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download list file": {
+      "main": [
+        [
+          {
+            "node": "Read list rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read list rows": {
+      "main": [
+        [
+          {
+            "node": "Join contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Join contacts": {
+      "main": [
+        [
+          {
+            "node": "Add decision makers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add decision makers": {
+      "main": [
+        [
+          {
+            "node": "Build digest",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Only change rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build digest": {
+      "main": [
+        [
+          {
+            "node": "Post digest to Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email the digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only change rows": {
+      "main": [
+        [
+          {
+            "node": "Log changes to Changes tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When the workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Alert Slack about the failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
