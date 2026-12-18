@@ -6,7 +6,7 @@
 // becomes a Code node returning test rows, the writes and messages become No Op nodes with the same names. Every
 // step is checked against the raw Real Data answers in the same execution. Contact names and emails are masked
 // in the log (the Actions log of this repo is public). Exits non zero on any failure.
-import { chromium, request } from 'playwright';
+import { request } from 'playwright';
 import { parse as parseFlatted } from 'flatted';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -109,7 +109,7 @@ async function main() {
 	check(save.parameters.operation === 'update' && JSON.stringify(save.parameters.columns.matchingColumns) === '["domain"]'
 		&& JSON.stringify(Object.keys(save.parameters.columns.value)) === JSON.stringify(STATE_COLS), 'state is written with Update, matched on domain, columns ' + STATE_COLS.join(', '));
 
-	const api = await request.newContext({ baseURL: BASE });
+	const api = await request.newContext({ baseURL: BASE, timeout: Number(process.env.REST_TIMEOUT_MS) || 30000 });
 	async function rest(method, url, data) {
 		const res = await api.fetch(url, { method, data, headers: data ? { 'content-type': 'application/json' } : {} });
 		const text = await res.text();
@@ -311,7 +311,7 @@ async function main() {
 		check(r.prepared[1].domain === 'https://www.FireclayTile.com/', 'B: the cell text is kept for matching the row on save');
 		check(r.lookupRuns === 3 && r.loopRuns === 4, `B: lookups ran in 3 batches of at most 2 (lookup runs ${r.lookupRuns}, loop runs ${r.loopRuns})`);
 		check(r.lookups.length === 4, `B: 4 lookups answered (${r.lookups.length})`);
-		check(r.failedNotes.length === 1 && r.failedNotes[0].failed_site === BAD_DOMAIN && r.failedNotes[0].error_message, `B: the missing domain went to the error output with a reason`);
+		check(r.failedNotes.length === 1 && r.failedNotes[0].failed_site === BAD_DOMAIN && r.failedNotes[0].error_message === 'not a valid domain, or the site did not load (not charged)', `B: the missing domain went to the error output with a plain reason ("${r.failedNotes[0]?.error_message}")`);
 		check(r.compared.filter((c) => c.needs_history).length === 4, 'B: first run asks dated history for the 4 accounts that answered');
 		check(r.history.length === 4 && r.history.every((h) => Array.isArray(h.rows)), `B: 4 history answers (${r.history.length})`);
 		for (const c of r.compared.filter((x) => !x.failed)) {
@@ -388,8 +388,8 @@ async function main() {
 		if (!inList) check(c?.decision_maker === '' && c?.email === '', `D: ${dropSite} is not in the ${TOOL} list, so no contact is invented`);
 	});
 
-	// E: nothing changed since D. State is saved, nothing is sent, no history is asked.
-	await setRows(testId, nextRows(D));
+	// E: nothing changed since D (the dead domain left out). State is saved, nothing is sent, no history is asked.
+	await setRows(testId, nextRows(D).filter((row) => !row.domain.includes(BAD_DOMAIN)));
 	await runCase('E-no-change', testId, tracked, (r) => {
 		checkState('E', r, tracked);
 		check(r.history.length === 0, `E: no dated history asked (got ${r.history.length})`);
@@ -431,7 +431,12 @@ async function main() {
 	fs.writeFileSync(path.join(OUT, 'expected_lookups.txt'), String(counted));
 	log(`lookups by price: ${results.charged}; key usage counter moved: ${counted}`);
 
-	// Canvas screenshots of the clean import for the template image.
+	// Canvas screenshots of the clean import for the template image (skipped with SKIP_SHOTS=1, for hosts without a browser).
+	if (process.env.SKIP_SHOTS === '1') {
+		log(`screenshots skipped; clean import is workflow ${cleanId}`);
+		return;
+	}
+	const { chromium } = await import('playwright');
 	const browser = await chromium.launch({ headless: true });
 	async function canvasShot(scale, file) {
 		const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: scale, baseURL: BASE });

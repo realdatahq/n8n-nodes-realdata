@@ -320,7 +320,7 @@
             {
               "id": "81af5a99-8844-564c-9a9b-6553442fe3a6",
               "name": "error_message",
-              "value": "={{ String($json.error?.message ?? $json.error ?? $json.message ?? 'no answer').split(' - ')[0].slice(0, 160) }}",
+              "value": "={{ ((m) => m.includes('invalid or could not be processed') ? 'not a valid domain, or the site did not load (not charged)' : m.includes('too many requests') ? 'no lookups left on the key, or too many requests at once' : m)(String($json.error?.message || $json.error || $json.message || 'no answer').split(' - ')[0].slice(0, 160)) }}",
               "type": "string"
             }
           ]
